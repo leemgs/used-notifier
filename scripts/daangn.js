@@ -63,6 +63,11 @@ const DEFAULT_REGIONS_BY_LOCATION = Object.freeze({
   팔달구: ['수원시-4179'],
 });
 
+// location이 비어 있거나(전국 감시) 자동 코드가 없는 지역일 때 in= 없이 조회하면 당근 서버가
+// 실행 환경과 무관하게 기본지역(서초4동) 결과를 돌려준다. 그 대신 SSR 파싱이 검증된 수원
+// 매탄동 코드를 기본 조회 지역으로 사용한다. 전국 감시의 지역 대조는 matchesWatch가 담당한다.
+const DEFAULT_DAANGN_REGION = '매탄동-4535';
+
 // 지역 코드가 시/도만 알려진 경우 그 시 전역 코드로 폴백 (예: '수원시XX동' → 수원시-4179).
 const CITY_FALLBACK_CODE = Object.freeze({
   수원시: '수원시-4179',
@@ -107,20 +112,21 @@ function explicitRegions(watch) {
 //   1) 사용자가 직접 지정한 daangnRegion(들)이 있으면 최우선
 //   2) location에 맞는 기본 코드(시→시 코드, 구→구 코드)
 //   3) 코드를 모르는 시/구는 상위 시 전역 코드로 폴백
-//   4) 그래도 없으면 [] (in= 없이 조회 → 당근 기본지역, 이후 location 필터가 처리)
+//   4) location이 비어 있거나(전국) 그래도 코드가 없으면 DEFAULT_DAANGN_REGION(매탄동-4535)
+//      → in= 없이 조회해 당근 기본지역(서초4동)이 되는 것을 막는다(지역 대조는 location 필터가 처리).
 function resolveDaangnRegions(watch) {
   const explicit = explicitRegions(watch);
   if (explicit.length) return explicit;
 
   const loc = normalize(watch && watch.location);
-  if (!loc) return [];
+  if (!loc) return [DEFAULT_DAANGN_REGION];
   if (DEFAULT_REGIONS_BY_LOCATION[loc]) return [...DEFAULT_REGIONS_BY_LOCATION[loc]];
 
   // 시 접두어로 폴백 (예: 미등록 '수원시XX동' → 수원시 전역 코드)
   for (const city of Object.keys(CITY_FALLBACK_CODE)) {
     if (loc.startsWith(normalize(city))) return [CITY_FALLBACK_CODE[city]];
   }
-  return [];
+  return [DEFAULT_DAANGN_REGION];
 }
 
 // 하위 호환용: 대표 지역 코드 한 개를 반환(없으면 빈 문자열).
@@ -765,7 +771,7 @@ async function searchDaangn(watch) {
   const debug = process.env.DEBUG === 'true';
 
   // 시/구 전역 조회는 코드 하나면 충분하지만, 여러 코드가 지정되면 각각 조회해 병합한다.
-  // in= 없이(regions 빈 배열) 조회하는 기존 경로도 그대로 유지한다.
+  // resolveDaangnRegions 가 빈 배열을 돌려주지 않지만, 방어적으로 in= 없는 경로도 남겨 둔다.
   const fetchTargets = regions.length ? regions : [''];
   const byId = new Map();
   let totalParsed = 0;

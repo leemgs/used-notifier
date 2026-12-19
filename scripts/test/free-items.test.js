@@ -448,6 +448,55 @@ test('수원시 감시는 당근 기본지역(서초4동) 대신 시 전역 코�
   );
 });
 
+test('location이 비어 있거나 미등록이어도 당근 기본지역(서초4동) 대신 매탄동-4535로 조회한다', async () => {
+  assert.deepEqual(resolveDaangnRegions({ location: '' }), ['매탄동-4535']);
+  assert.deepEqual(resolveDaangnRegions({}), ['매탄동-4535']);
+  assert.equal(resolveDaangnRegion({ location: '' }), '매탄동-4535');
+  // 자동 코드가 없는 미등록 지역도 in= 을 생략하지 않고 매탄동-4535로 폴백한다.
+  assert.deepEqual(resolveDaangnRegions({ location: '김천시' }), ['매탄동-4535']);
+  // 사용자가 직접 지정한 지역 코드는 여전히 우선한다.
+  assert.deepEqual(resolveDaangnRegions({ location: '', daangnRegion: '영통동-4537' }), ['영통동-4537']);
+
+  const originalFetch = global.fetch;
+  const requestedUrls = [];
+  global.fetch = async (url) => {
+    requestedUrls.push(url);
+    return {
+      ok: true,
+      text: async () => `
+        <a href="/kr/buy-sell/S24-256GB-abc123def456/">
+          <span class="title">S24+ 256GB 팝니다</span>
+          <span class="price">400,000원</span>
+          <span class="region">대전 유성구</span>
+        </a>`,
+    };
+  };
+  try {
+    const found = await searchDaangn({ keyword: 'S24+ 256', location: '', maxPrice: 500000 });
+    assert.deepEqual(requestedUrls, [
+      'https://www.daangn.com/kr/buy-sell/?search=S24%2B%20256&in=%EB%A7%A4%ED%83%84%EB%8F%99-4535',
+    ]);
+    // 전국 감시(location 빈 값)는 매탄동으로 조회해도 타 지역 매물을 그대로 허용한다.
+    assert.equal(found.length, 1);
+    assert.equal(found[0].region, '대전 유성구');
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
+test('전국 감시는 타 지역 매물을 허용하고, 미등록 지역 감시는 지역 대조로 타 동네를 걸러낸다', () => {
+  const nationwide = { keyword: 'S24+ 256', location: '', maxPrice: 500000 };
+  assert.equal(
+    matchesWatch({ title: 'S24+ 256GB 팝니다', region: '대전 유성구', priceValue: 400000 }, nationwide),
+    true
+  );
+  const unmapped = { keyword: 'S24+ 256', location: '김천시', maxPrice: 500000 };
+  assert.equal(
+    matchesWatch({ title: 'S24+ 256GB 팝니다', region: '매탄동', priceValue: 400000 }, unmapped),
+    false
+  );
+});
+
 test('알림 이메일 하단에 중고 알리미 대시보드 링크를 표시한다', () => {
   const watch = { keyword: '화분', location: '매탄동' };
   const items = [{ id: 'item1', title: '화분 나눔', url: 'https://example.com/item1' }];
