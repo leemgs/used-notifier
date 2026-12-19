@@ -13,8 +13,21 @@ const nodemailer = require('nodemailer');
 const { chatHelperLink } = require('./links');
 const { themeFor } = require('./theme');
 const { describeMaxAge } = require('./daangn');
+const {
+  splitUrgentFreeItems,
+  elapsedMinutes,
+  formatElapsed,
+  URGENT_FREE_WINDOW_MINUTES,
+} = require('./free');
 
 const DASHBOARD_URL = 'https://leemgs.github.io/used-notifier/';
+
+// 이메일 제목. 30분 이내 긴급 나눔이 있으면 제목 맨 앞에 표시해 묻히지 않게 한다.
+function buildSubject(watch, items, site, now = Date.now()) {
+  const { urgent } = splitUrgentFreeItems(items, now);
+  const base = `[${site} 알림] '${watch.keyword}' (${watch.location || '전체'}) 신규 매물 ${items.length}건`;
+  return urgent.length ? `[⚡ 30분 이내 긴급 나눔 ${urgent.length}건] ${base}` : base;
+}
 
 function createTransport() {
   const user = process.env.GMAIL_USER;
@@ -40,8 +53,9 @@ function createTransport() {
  * @param {string} [params.chatMessage] 채팅 도우미에 미리 채울 인사말
  * @param {object} [params.source]      소스(사이트) 정보 {key, name} — 테마/링크 문구 결정
  * @param {string} [params.siteName]    (구버전 호환) 소스 이름. source 미지정 시 사용.
+ * @param {number} [params.now]         현재 시각(ms). 경과 시간/긴급 나눔 판정용(테스트 주입).
  */
-async function sendNewItemsEmail({ to, watch, items, chatMessage, source, siteName }) {
+async function sendNewItemsEmail({ to, watch, items, chatMessage, source, siteName, now = Date.now() }) {
   const transporter = createTransport();
   const theme = themeFor(source && source.key);
   const site = (source && source.name) || siteName || theme.name;
@@ -49,33 +63,68 @@ async function sendNewItemsEmail({ to, watch, items, chatMessage, source, siteNa
   const from = `"${fromName}" <${process.env.GMAIL_USER}>`;
   const message = chatMessage || '안녕하세요. 제가 구매 가능할까요?';
 
-  const subject = `[${site} 알림] '${watch.keyword}' (${watch.location || '전체'}) 신규 매물 ${items.length}건`;
+  const subject = buildSubject(watch, items, site, now);
 
   await transporter.sendMail({
     from,
     to,
     subject,
-    text: buildText(watch, items, message, site, theme),
-    html: buildHtml(watch, items, message, site, theme),
+    text: buildText(watch, items, message, site, theme, now),
+    html: buildHtml(watch, items, message, site, theme, now),
   });
 }
 
-function buildText(watch, items, message, site, theme) {
+function postedLine(it, now, urgent) {
+  if (it.publishedAt) return new Date(it.publishedAt).toLocaleString('ko-KR');
+  const age = elapsedMinutes(it, now);
+  const ago = formatElapsed(age);
+  if (ago) return ago;
+  return it.postedText || '';
+}
+
+function pushTextItem(lines, it, i, site, message, theme, now, urgent) {
+  const age = elapsedMinutes(it, now);
+  const ago = formatElapsed(age) || it.postedText || '';
+  if (urgent) {
+    lines.push(`⚡ ${i + 1}. ${it.title || '(제목 없음)'} [긴급 나눔${ago ? ` · ${ago} 등록` : ''}]`);
+  } else {
+    lines.push(`${i + 1}. ${it.title || '(제목 없음)'}`);
+  }
+  if (it.price) lines.push(`   가격: ${it.price}`);
+  if (it.region) lines.push(`   지역: ${it.region}`);
+  if (it.publishedAt) lines.push(`   등록일: ${new Date(it.publishedAt).toLocaleString('ko-KR')}`);
+  else if (it.postedText) lines.push(`   등록: ${it.postedText}`);
+  lines.push(`   ${site} 매물: ${it.url}`);
+  lines.push(`   빠른 채팅: ${chatHelperLink(it, message, theme.key)}`);
+  lines.push('');
+}
+
+function buildText(watch, items, message, site, theme, now = Date.now()) {
   const ageText = describeMaxAge(watch);
   const ageCondition = ageText ? ` / ${ageText} 등록` : '';
+  const { urgent, regular } = splitUrgentFreeItems(items, now);
   const lines = [
     `${site}에 '${watch.keyword}' 키워드 / '${watch.location || '전체'}' 지역${ageCondition} 조건의 신규 매물이 올라왔습니다.`,
     '',
   ];
-  items.forEach((it, i) => {
-    lines.push(`${i + 1}. ${it.title || '(제목 없음)'}`);
-    if (it.price) lines.push(`   가격: ${it.price}`);
-    if (it.region) lines.push(`   지역: ${it.region}`);
-    if (it.publishedAt) lines.push(`   등록일: ${new Date(it.publishedAt).toLocaleString('ko-KR')}`);
-    lines.push(`   ${site} 매물: ${it.url}`);
-    lines.push(`   빠른 채팅: ${chatHelperLink(it, message, theme.key)}`);
+
+  if (urgent.length) {
+    lines.push(
+      `[⚡ 30분 이내 긴급 나눔] ${urgent.length}건 — ${URGENT_FREE_WINDOW_MINUTES}분 이내에 새로 올라온 무료 나눔입니다. 먼저 확인하세요!`
+    );
     lines.push('');
-  });
+    urgent.forEach((it, i) => pushTextItem(lines, it, i, site, message, theme, now, true));
+    if (regular.length) lines.push('');
+  }
+
+  if (regular.length) {
+    if (urgent.length) {
+      lines.push(`[일반 매물] ${regular.length}건`);
+      lines.push('');
+    }
+    regular.forEach((it, i) => pushTextItem(lines, it, i, site, message, theme, now, false));
+  }
+
   lines.push(`인사말: "${message}"`);
   lines.push('모바일에서 "빠른 채팅" 링크를 눌러 인사말을 복사한 뒤, 매물에서 "채팅하기"에 붙여넣으세요.');
   lines.push('');
@@ -92,28 +141,38 @@ function esc(s) {
   }[c]));
 }
 
-function buildHtml(watch, items, message, site, theme) {
-  const t = theme || themeFor(null);
-  const siteName = site || t.name;
-  const ageText = describeMaxAge(watch);
-  const cards = items
-    .map(
-      (it) => `
+function buildCardHtml(it, { siteName, t, message, urgent, now }) {
+  const age = elapsedMinutes(it, now);
+  const ago = formatElapsed(age) || it.postedText || '';
+  const badge = urgent
+    ? `<div style="margin-top:4px;color:#b91c1c;font-size:13px;font-weight:800;">⚡ 긴급 나눔${ago ? ` · ${esc(ago)} 등록` : ''}</div>`
+    : '';
+  const cellStyle = urgent
+    ? 'padding:12px 0 12px 10px;border-bottom:1px solid #fecaca;border-left:4px solid #dc2626;background:#fff7f7;'
+    : 'padding:12px 0;border-bottom:1px solid #eee;';
+  return `
     <tr>
-      <td style="padding:12px 0;border-bottom:1px solid #eee;">
+      <td style="${cellStyle}">
         ${
           it.image
             ? `<img src="${esc(it.image)}" alt="" width="96" height="96" style="border-radius:8px;object-fit:cover;float:left;margin-right:12px;">`
             : ''
         }
-        <a href="${esc(it.url)}" style="font-size:16px;font-weight:700;color:${t.dark};text-decoration:none;">
+        <a href="${esc(it.url)}" style="font-size:16px;font-weight:700;color:${urgent ? '#b91c1c' : t.dark};text-decoration:none;">
           ${esc(it.title || '(제목 없음)')}
         </a>
+        ${badge}
         <div style="margin-top:4px;color:#333;font-size:15px;">${esc(it.price || '')}</div>
         <div style="margin-top:2px;color:#888;font-size:13px;">${esc(it.region || '')}</div>
-        ${it.publishedAt ? `<div style="margin-top:2px;color:#888;font-size:13px;">등록일 ${esc(new Date(it.publishedAt).toLocaleString('ko-KR'))}</div>` : ''}
+        ${
+          it.publishedAt
+            ? `<div style="margin-top:2px;color:#888;font-size:13px;">등록일 ${esc(new Date(it.publishedAt).toLocaleString('ko-KR'))}</div>`
+            : it.postedText
+              ? `<div style="margin-top:2px;color:#888;font-size:13px;">등록 ${esc(it.postedText)}</div>`
+              : ''
+        }
         <div style="margin-top:10px;">
-          <a href="${esc(chatHelperLink(it, message, t.key))}" style="display:inline-block;background:${t.primary};color:#fff;padding:9px 15px;border-radius:6px;font-size:13px;font-weight:700;text-decoration:none;margin-right:6px;">
+          <a href="${esc(chatHelperLink(it, message, t.key))}" style="display:inline-block;background:${urgent ? '#dc2626' : t.primary};color:#fff;padding:9px 15px;border-radius:6px;font-size:13px;font-weight:700;text-decoration:none;margin-right:6px;">
             💬 빠른 채팅
           </a>
           <a href="${esc(it.url)}" style="display:inline-block;background:#fff;color:${t.dark};border:1.5px solid ${t.primary};padding:7px 14px;border-radius:6px;font-size:13px;text-decoration:none;">
@@ -122,9 +181,42 @@ function buildHtml(watch, items, message, site, theme) {
         </div>
         <div style="clear:both;"></div>
       </td>
-    </tr>`
-    )
+    </tr>`;
+}
+
+function buildHtml(watch, items, message, site, theme, now = Date.now()) {
+  const t = theme || themeFor(null);
+  const siteName = site || t.name;
+  const ageText = describeMaxAge(watch);
+  const { urgent, regular } = splitUrgentFreeItems(items, now);
+
+  const urgentCards = urgent
+    .map((it) => buildCardHtml(it, { siteName, t, message, urgent: true, now }))
     .join('');
+  const regularCards = regular
+    .map((it) => buildCardHtml(it, { siteName, t, message, urgent: false, now }))
+    .join('');
+
+  const urgentSection = urgent.length
+    ? `
+      <div style="margin:0 0 20px;padding:14px 16px 4px;background:#fff1f2;border:2px solid #dc2626;border-radius:10px;">
+        <h2 style="margin:0 0 4px;font-size:17px;color:#b91c1c;">[⚡ 30분 이내 긴급 나눔]</h2>
+        <p style="margin:0 0 8px;color:#7f1d1d;font-size:13px;line-height:1.5;">
+          ${URGENT_FREE_WINDOW_MINUTES}분 이내에 새로 등록된 무료 나눔 <b>${urgent.length}</b>건입니다. 가장 먼저 확인하세요.
+        </p>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${urgentCards}</table>
+      </div>`
+    : '';
+
+  const regularSection = regular.length
+    ? `
+      ${
+        urgent.length
+          ? `<h2 style="margin:18px 0 8px;font-size:15px;color:${t.dark};">일반 매물 (${regular.length}건)</h2>`
+          : ''
+      }
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${regularCards}</table>`
+    : '';
 
   return `<!doctype html>
 <html lang="ko">
@@ -138,7 +230,7 @@ function buildHtml(watch, items, message, site, theme) {
       <p style="margin:0 0 16px;color:#555;font-size:14px;">
         <b style="color:${t.dark};">${esc(siteName)}</b> · 키워드 <b>'${esc(watch.keyword)}'</b> · 지역 <b>'${esc(watch.location || '전체')}'</b>${ageText ? ` · <b>${esc(ageText)}</b> 등록` : ''} 조건의 신규 매물 <b>${items.length}</b>건
       </p>
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${cards}</table>
+      ${urgentSection}${regularSection}
       <div style="margin:18px 0 0;padding:12px 14px;background:${t.soft};border-radius:8px;">
         <div style="font-size:12px;color:${t.dark};font-weight:700;margin-bottom:4px;">미리 준비된 인사말</div>
         <div style="font-size:15px;color:#333;">${esc(message)}</div>
@@ -166,4 +258,4 @@ function buildHtml(watch, items, message, site, theme) {
 </html>`;
 }
 
-module.exports = { sendNewItemsEmail, buildHtml, buildText };
+module.exports = { sendNewItemsEmail, buildHtml, buildText, buildSubject };

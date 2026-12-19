@@ -22,6 +22,8 @@ try {
 
 // 가격 정규화 유틸 (당근/중고나라 공용)
 const { formatPrice, parsePriceValue } = require('./price');
+// 상대 시간 문구("3분 전", "방금 전" 등) 해석 (등록일 범위 필터용)
+const { parseRelativeMinutes } = require('./free');
 
 // 검색 URL 템플릿. {kw} 는 URL 인코딩된 키워드로 치환된다.
 // 기존 경로(/kr/buy-sell/)는 SSR 로 매물 데이터를 실어주어 서버측 파싱이 가능하며,
@@ -264,6 +266,8 @@ function parseItems(html) {
       url,
       image: existing.image || item.image || '',
       publishedAt: existing.publishedAt || item.publishedAt || '',
+      // 카드에 표시된 상대 시간 문구("방금 전", "3분 전" 등). publishedAt 이 없을 때 경과 시간 판단에 쓴다.
+      postedText: existing.postedText || item.postedText || '',
       // 매물 상태: Ongoing(판매중) / Reserved(예약중) / Closed(거래완료). 먼저 확보된 값 우선.
       status: existing.status || item.status || '',
     });
@@ -321,6 +325,7 @@ function parseItems(html) {
       url: absolutize(href),
       image: pickImage(inner),
       publishedAt: pickPublishedAt(inner),
+      postedText: pickPostedText(inner),
     });
   }
 
@@ -385,6 +390,7 @@ function extractArticleObjects(text, add) {
       url: absolutize(href),
       image: field(rec, /"thumbnail":"([^"]{1,300})"/),
       publishedAt: normalizePublishedAt(field(rec, /"createdAt":"([^"]{4,40})"/)),
+      postedText: pickPostedText(rec),
     });
   }
 }
@@ -490,6 +496,8 @@ function extractFromText(text, add) {
       url: absolutize(href),
       image: '',
       publishedAt: matchPublishedAtNear(win, center),
+      // 링크 직후 카드 본문에서만 상대 시간을 찾는다(이웃 카드 오염 방지).
+      postedText: pickPostedText(text.slice(m.index, m.index + 400)),
     });
   }
 }
@@ -613,7 +621,12 @@ function earliestAllowedAt(watch, now = Date.now()) {
 function ageWithinMax(item, watch, now = Date.now()) {
   const earliest = earliestAllowedAt(watch, now);
   if (earliest == null) return true;
-  const published = Date.parse(item.publishedAt || '');
+  let published = Date.parse(item.publishedAt || '');
+  // publishedAt 이 없으면 카드의 상대 시간("방금 전", "3분 전" 등)으로 등록 시각을 추정한다.
+  if (!Number.isFinite(published) && item.postedText) {
+    const mins = parseRelativeMinutes(item.postedText);
+    if (mins != null) published = now - mins * 60000;
+  }
   // 당근 검색 카드가 등록일을 내려주지 않는 경우가 많다. 날짜 불명 매물을 전부 버리면
   // 정상적인 신규 나눔까지 0건이 되므로, 날짜를 확인할 수 있을 때만 범위를 적용한다.
   if (!Number.isFinite(published)) return true;
@@ -951,6 +964,13 @@ function pickPublishedAt(inner) {
   const datetime = String(inner).match(/datetime=["']([^"']+)["']/i);
   if (datetime) return normalizePublishedAt(datetime[1]);
   return '';
+}
+
+// 카드 텍스트(또는 매물 객체 조각)에서 "방금 전", "3분 전", "2시간 전" 같은 상대 시간을 뽑는다.
+function pickPostedText(inner) {
+  const text = stripTags(String(inner || ''));
+  const m = text.match(/(방금\s*전|\d+\s*(?:초|분|시간|일)\s*전|어제)/);
+  return m ? m[1].replace(/\s+/g, ' ').trim() : '';
 }
 
 module.exports = {

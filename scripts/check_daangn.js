@@ -18,6 +18,7 @@ const path = require('path');
 const { sendNewItemsEmail } = require('./mailer');
 const { createIssue, reportEmailFailure } = require('./github');
 const { SOURCES, watchSites } = require('./sources');
+const { isUrgentFreeItem, elapsedMinutes, formatElapsed } = require('./free');
 
 const ROOT = path.resolve(__dirname, '..');
 const CONFIG_PATH = path.join(ROOT, 'config', 'watches.json');
@@ -252,9 +253,13 @@ async function main() {
     totalNew += newItems.length;
 
     if (dryRun) {
-      newItems.forEach((it) =>
-        console.log(`    - ${it.title} | ${it.price} | ${it.region} | ${it.url}`)
-      );
+      newItems.forEach((it) => {
+        const urgent = isUrgentFreeItem(it);
+        const ago = formatElapsed(elapsedMinutes(it));
+        console.log(
+          `    - ${urgent ? '⚡[긴급 나눔] ' : ''}${it.title} | ${it.price}${ago ? ` | ${ago}` : ''} | ${it.region} | ${it.url}`
+        );
+      });
       // DRY_RUN 에서는 알림/상태갱신을 하지 않는다.
       continue;
     }
