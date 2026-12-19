@@ -153,6 +153,28 @@
       "maxAgeDays": 1,
       "email": "leemgs@gmail.com",
       "enabled": true
+    },
+    {
+      "id": "s24+-256gb-전국",
+      "keyword": "S24+ 256",
+      "location": "",
+      "sites": [
+        "daangn",
+        "joongna"
+      ],
+      "email": "leemgs@gmail.com",
+      "enabled": true
+    },
+    {
+      "id": "s24-플러스-256gb-전국",
+      "keyword": "S24 플러스 256",
+      "location": "",
+      "sites": [
+        "daangn",
+        "joongna"
+      ],
+      "email": "leemgs@gmail.com",
+      "enabled": true
     }
   ]
 }
