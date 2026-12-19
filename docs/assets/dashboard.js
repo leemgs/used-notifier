@@ -16,6 +16,22 @@
     renderIssues(issuesRes, watchesRes);
   }
 
+  // 사이트별 알림 현황(열린 이슈·전체 이슈)을 카드로 보여 준다. 누르면 해당 사이트의 알림 목록으로 간다.
+  function renderSiteBreakdown(issues) {
+    const el = $('site-breakdown');
+    if (!el || !Array.isArray(issues)) return;
+    const sites = GHData.SITES || [];
+    el.innerHTML = sites.map((s) => {
+      const mine = issues.filter((it) => it.site === s.key);
+      const open = mine.filter((it) => it.state === 'open').length;
+      return `<a class="site-card site-${s.key}" href="./issues.html?site=${encodeURIComponent(s.key)}">
+        <span class="site-name">${esc(s.name)}</span>
+        <b class="site-open">${open}</b>
+        <span class="site-sub">확인 대기 · 전체 ${mine.length}건</span>
+      </a>`;
+    }).join('');
+  }
+
   function renderWatches(res) {
     const chipsEl = $('kw-chips');
     if (res.status !== 'fulfilled') {
@@ -60,11 +76,14 @@
       $('stat-total').textContent = '—';
       $('stat-items').textContent = '—';
       listEl.innerHTML = `<p class="state-msg">${esc(res.reason.message || '이슈 로드 실패')}</p>`;
+      const sb = $('site-breakdown');
+      if (sb) sb.innerHTML = '<p class="state-msg">사이트별 현황을 불러오지 못했습니다.</p>';
       return;
     }
     const issues = res.value;
     const open = issues.filter((i) => i.state === 'open');
     const totalItems = issues.reduce((s, i) => s + (i.count || 0), 0);
+    renderSiteBreakdown(issues);
 
     $('stat-open').textContent = open.length;
     $('stat-open-sub').textContent = open.length ? '확인이 필요합니다' : '모두 확인됨 🎉';

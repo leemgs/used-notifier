@@ -33,6 +33,15 @@ function watchSitesOf(w) {
 let data = null; // watches.json 전체 객체
 let fileSha = null; // 커밋 시 필요한 현재 파일 sha
 let currentPage = 1;
+let baseline = ''; // 마지막으로 불러오거나 저장한 내용(JSON) — 저장되지 않은 변경 감지용
+const dirtyState = () => !!(data && JSON.stringify(data) !== baseline);
+function syncDirtyUi() {
+  const dirty = dirtyState();
+  const badge = $('dirty-badge');
+  if (badge) badge.classList.toggle('hidden', !dirty);
+  const btn = $('save-btn');
+  if (btn) btn.disabled = !dirty;
+}
 
 // ------- DOM -------
 const $ = (id) => document.getElementById(id);
@@ -235,10 +244,15 @@ function render() {
   $('list-card').classList.remove('hidden');
   $('save-card').classList.remove('hidden');
 
-  $('default-email').value = formatEmails(data.defaultEmail);
-  $('default-msg').value = data.defaultChatMessage || '';
+  // 입력 중인 칸은 다시 그리지 않는다(커서가 튀는 것을 방지).
+  const de = $('default-email');
+  if (document.activeElement !== de) de.value = formatEmails(data.defaultEmail);
+  const dm = $('default-msg');
+  if (document.activeElement !== dm) dm.value = data.defaultChatMessage || '';
   $('opt-email').checked = data.sendEmail !== false;
   $('opt-issue').checked = data.createIssues !== false;
+  syncDirtyUi();
+  renderExportState();
 
   const watches = data.watches;
   const query = searchEl.value.trim().toLocaleLowerCase('ko-KR');
@@ -313,6 +327,7 @@ $('conn-form').addEventListener('submit', async (e) => {
   setStatus(connStatus, '불러오는 중...', '');
   try {
     data = await loadFile();
+    baseline = JSON.stringify(data);
     render();
     setStatus(connStatus, `✅ 불러오기 완료 (${data.watches.length}개 항목)`, 'ok');
   } catch (err) {
@@ -441,6 +456,13 @@ $('edit-form').addEventListener('submit', (e) => {
   // undefined 필드 제거
   Object.keys(entry).forEach((k) => entry[k] === undefined && delete entry[k]);
 
+  // 같은 id(키워드-지역)가 이미 있으면 저장 시 구분이 안 되므로 막아 준다(수정 중인 자기 자신은 제외).
+  const dup = data.watches.findIndex((w, i) => i !== index && w && w.id === entry.id);
+  if (dup >= 0 && dup !== index) {
+    alert(`'${entry.keyword}' · '${entry.location || '전국'}' 항목이 이미 있습니다(${dup + 1}번째 줄). 키워드나 지역을 바꿔 주세요.`);
+    return;
+  }
+
   if (index < 0) data.watches.push(entry);
   else data.watches[index] = entry;
 
@@ -451,13 +473,62 @@ $('edit-form').addEventListener('submit', (e) => {
 // ------- 이벤트: 저장(커밋) -------
 $('save-btn').addEventListener('click', async () => {
   if (!data) return;
+  if (!dirtyState()) return setStatus(saveStatus, '변경된 내용이 없습니다.', '');
   setStatus(saveStatus, '저장 중...', '');
+  $('save-btn').disabled = true;
   try {
     await saveFile('chore: 웹 관리자에서 감시 목록 업데이트');
+    baseline = JSON.stringify(data);
     setStatus(saveStatus, '✅ GitHub에 저장 완료! 다음 실행부터 반영됩니다.', 'ok');
   } catch (err) {
     setStatus(saveStatus, '✖ ' + err.message, 'err');
+  } finally {
+    syncDirtyUi();
   }
+});
+
+// ------- 내보내기(감시 목록 JSON/CSV) -------
+function renderExportState() {
+  const n = data && Array.isArray(data.watches) ? data.watches.length : 0;
+  document.querySelectorAll('[data-export]').forEach((b) => { b.disabled = !n; });
+}
+function downloadBlob(name, text, type) {
+  const blob = new Blob([text], { type });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function exportWatchesJson() {
+  if (!data) return;
+  downloadBlob(`used-notifier_watches_${new Date().toISOString().slice(0, 10)}.json`,
+    JSON.stringify(data, null, 2) + '\n', 'application/json;charset=utf-8');
+  setStatus(saveStatus, '감시 목록 JSON을 내려받았습니다.', 'ok');
+}
+function exportWatchesCsv() {
+  if (!data) return;
+  const cell = (v) => '"' + String(v == null ? '' : v).replace(/\s+/g, ' ').trim().replace(/"/g, '""') + '"';
+  const head = ['id', '사용', '키워드', '모든물건', '사이트', '지역', '당근지역코드', '희망가', '등록기간', '이메일', '채팅인사말'];
+  const lines = [head.map(cell).join(',')];
+  for (const w of data.watches) {
+    lines.push([
+      w.id, w.enabled === false ? '안 함' : '사용', w.keyword, w.allItems === true ? '예' : '',
+      watchSitesOf(w).map((k) => SITE_META[k]).join(' / '), w.location, w.daangnRegion,
+      w.maxPrice === undefined ? '' : w.maxPrice, formatMaxAge(w), formatEmails(w.email), w.chatMessage,
+    ].map(cell).join(','));
+  }
+  downloadBlob(`used-notifier_watches_${new Date().toISOString().slice(0, 10)}.csv`,
+    '\ufeff' + lines.join('\r\n'), 'text/csv;charset=utf-8');
+  setStatus(saveStatus, '감시 목록 CSV를 내려받았습니다.', 'ok');
+}
+document.querySelectorAll('[data-export]').forEach((b) => {
+  b.addEventListener('click', () => (b.dataset.export === 'json' ? exportWatchesJson() : exportWatchesCsv()));
+});
+
+// 저장하지 않은 변경이 있으면 페이지를 떠나기 전에 알린다.
+window.addEventListener('beforeunload', (e) => {
+  if (dirtyState()) { e.preventDefault(); e.returnValue = ''; }
 });
 
 function setStatus(el, msg, kind) {

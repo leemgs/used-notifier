@@ -5,7 +5,8 @@ const SITE_THEME = window.SITE_THEME || {};
 
 // URL 파라미터: ?url=매물주소&msg=인사말&title=제목&site=사이트키
 const params = new URLSearchParams(location.search);
-const itemUrl = params.get('url') || '';
+// 주소는 http(s) URL 만 허용한다(javascript: 등 위험한 스킴으로 링크를 바꾸지 못하게).
+const itemUrl = /^https?:\/\//i.test((params.get('url') || '').trim()) ? params.get('url').trim() : '';
 const message = params.get('msg') || '안녕하세요. 제가 구매 가능할까요?';
 const title = params.get('title') || '매물';
 

@@ -6,9 +6,9 @@
   <title>⚙️ 감시 목록 관리</title>
   <meta name="robots" content="noindex" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%A5%95%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="./assets/style.css?v=20261122" />
-  <script src="./assets/theme.js?v=20261122"></script>
-  <script src="./assets/site.js?v=20261122"></script>
+  <link rel="stylesheet" href="./assets/style.css?v=20261219" />
+  <script src="./assets/theme.js?v=20261219"></script>
+  <script src="./assets/site.js?v=20261219"></script>
 </head>
 <body data-page="admin">
   <div id="nav-mount"></div>
@@ -90,8 +90,12 @@
     <!-- 3. 감시 목록 -->
     <section class="card hidden" id="list-card">
       <div class="list-head">
-        <h2>3. 감시 목록 (<span id="count">0</span>)</h2>
-        <button id="add-btn" type="button">＋ 항목 추가</button>
+        <h2>3. 감시 목록 (<span id="count">0</span>) <span id="dirty-badge" class="tag hidden" style="background:#b54708;vertical-align:middle">● 저장 안 됨</span></h2>
+        <div class="list-actions">
+          <button id="export-json" type="button" class="secondary" data-export="json" title="감시 목록을 JSON 파일로 내려받습니다" disabled>⬇ JSON</button>
+          <button id="export-csv" type="button" class="secondary" data-export="csv" title="감시 목록을 CSV(엑셀) 파일로 내려받습니다" disabled>⬇ CSV</button>
+          <button id="add-btn" type="button">＋ 항목 추가</button>
+        </div>
       </div>
       <div class="list-tools">
         <label class="watch-search">
@@ -129,6 +133,7 @@
           <tbody id="watch-tbody"></tbody>
         </table>
       </div>
+      <p class="hint scroll-hint">📱 좁은 화면에서는 표를 옆으로 밀어서 볼 수 있습니다.</p>
       <p id="empty-note" class="hint hidden">등록된 감시 항목이 없습니다. "항목 추가"를 눌러 시작하세요.</p>
       <p id="no-results-note" class="hint hidden">검색 결과가 없습니다.</p>
       <nav id="watch-pagination" class="pagination hidden" aria-label="감시 목록 페이지"></nav>
@@ -212,7 +217,7 @@
     <section class="card hidden" id="save-card">
       <h2>4. GitHub에 저장</h2>
       <p class="hint">변경 사항을 <code>config/watches.json</code> 에 커밋합니다. 다음 실행부터 반영됩니다.</p>
-      <button id="save-btn" type="button">💾 변경사항 저장(커밋)</button>
+      <button id="save-btn" type="button" disabled>💾 변경사항 저장(커밋)</button>
       <p id="save-status" class="status"></p>
     </section>
   </main>
@@ -221,9 +226,9 @@
     <p><a href="./index.html">← 대시보드로</a></p>
   </footer>
 
-  <script src="./assets/nav.js?v=20261122"></script>
-  <script src="./assets/regions.js?v=20261122"></script>
-  <script src="./assets/watch-list.js?v=20261122"></script>
-  <script src="./assets/admin.js?v=20261122"></script>
+  <script src="./assets/nav.js?v=20261219"></script>
+  <script src="./assets/regions.js?v=20261219"></script>
+  <script src="./assets/watch-list.js?v=20261219"></script>
+  <script src="./assets/admin.js?v=20261219"></script>
 </body>
 </html>

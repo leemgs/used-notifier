@@ -42,7 +42,7 @@ const GHData = (function () {
   // 미인증 GitHub API 한도(60회/시간·IP)를 아끼기 위한 세션 캐시.
   // 회사망 공유 IP 환경에서 한도 초과 안내가 자주 뜨는 것을 완화한다.
   const CACHE_KEY = `ghIssues:${REPO}`;
-  const CACHE_TTL_MS = 3 * 60 * 1000; // 3분
+  const CACHE_TTL_MS = 5 * 60 * 1000; // 5분 (여러 쪽을 읽으므로 한도 보호를 위해 조금 길게)
 
   function readIssuesCache() {
     try {
@@ -71,27 +71,48 @@ const GHData = (function () {
       .some((n) => SITE_BY_LABEL[n]);
   }
 
-  // 이슈를 한 번의 API 호출로 모두 받아 클라이언트에서 사이트별로 분류한다.
-  // (예전에는 라벨별로 3회 호출했으나, 한도 절약을 위해 1회로 통합)
+  // 이슈를 GitHub API 로 모두 받아 클라이언트에서 사이트별로 분류한다.
+  // 예전에는 per_page=100 한 페이지만 읽어, 알림 이슈가 100건을 넘으면 오래된 이슈가
+  // 목록에서 통째로 사라졌다(2026-12 기준 320건 이상). Link 헤더의 rel="next" 를 따라
+  // 페이지를 차례로 읽되, 미인증 API 한도(시간당 60회)를 아끼기 위해 최대 MAX_PAGES 쪽까지만 읽는다.
+  const MAX_PAGES = 8;
   async function fetchIssues(force) {
     if (!force) {
       const cached = readIssuesCache();
       if (cached) return cached;
     }
 
-    const url = `https://api.github.com/repos/${REPO}/issues?state=all&per_page=100`;
-    const res = await fetch(url, { headers: { Accept: 'application/vnd.github+json' } });
-    if (!res.ok) {
-      if (res.status === 403) {
-        throw new Error('GitHub API 요청 한도를 초과했습니다. 잠시 후 다시 시도하세요.');
+    const out = [];
+    let nextUrl = `https://api.github.com/repos/${REPO}/issues?state=all&per_page=100`;
+    for (let page = 0; page < MAX_PAGES && nextUrl; page++) {
+      let res;
+      try {
+        res = await fetch(nextUrl, { headers: { Accept: 'application/vnd.github+json' } });
+      } catch (e) {
+        if (out.length) break; // 첫 쪽을 받은 뒤 네트워크 오류면 받은 것만 보여준다
+        throw new Error('네트워크 오류로 이슈 목록을 불러오지 못했습니다.');
       }
-      throw new Error(`이슈 목록 로드 실패 (HTTP ${res.status})`);
+      if (!res.ok) {
+        // 첫 쪽이 실패하면 오류를 알리고, 다음 쪽부터 실패하면(한도 초과 등) 받은 것만 보여준다.
+        if (!out.length) {
+          if (res.status === 403) {
+            throw new Error('GitHub API 요청 한도를 초과했습니다. 잠시 후 다시 시도하세요.');
+          }
+          throw new Error(`이슈 목록 로드 실패 (HTTP ${res.status})`);
+        }
+        break;
+      }
+      const arr = await res.json();
+      if (!Array.isArray(arr) || !arr.length) break;
+      // PR 제외 + 우리 라벨이 붙은 이슈만. site 인자 없이 넘기면 parseIssue 가 라벨로 사이트를 유추.
+      for (const it of arr) {
+        if (!it.pull_request && hasSiteLabel(it)) out.push(parseIssue(it));
+      }
+      const link = res.headers.get('link') || '';
+      const m = link.match(/<([^>]+)>;\s*rel="next"/);
+      // Link 헤더를 읽지 못하는 환경(CORS 노출 제한 등)에서는 100건이 꽉 찬 경우에 한해 다음 page 로 이어 간다.
+      nextUrl = m ? m[1] : arr.length === 100 ? `https://api.github.com/repos/${REPO}/issues?state=all&per_page=100&page=${page + 2}` : null;
     }
-    const arr = await res.json();
-    // PR 제외 + 우리 라벨이 붙은 이슈만. site 인자 없이 넘기면 parseIssue 가 라벨로 사이트를 유추.
-    const out = arr
-      .filter((it) => !it.pull_request && hasSiteLabel(it))
-      .map((it) => parseIssue(it));
     writeIssuesCache(out);
     return out;
   }
@@ -105,6 +126,7 @@ const GHData = (function () {
       const labels = (issue.labels || []).map((l) => (typeof l === 'string' ? l : l.name));
       resolved = labels.map((n) => SITE_BY_LABEL[n]).find(Boolean) || SITE_BY_KEY.daangn;
     }
+    if (!resolved) resolved = SITE_BY_KEY.daangn;
     return {
       number: issue.number,
       rawTitle: issue.title || '',
@@ -121,16 +143,19 @@ const GHData = (function () {
   }
 
   // 이슈 본문(마크다운)에서 매물 항목들을 파싱한다.
-  // 형식:  ### 1. 제목 / - 가격: .. / - 지역: .. / - 매물 보기: URL / - 💬 빠른 채팅: URL
+  // 형식:  ### 1. 제목 / - 가격: .. / - 지역: .. / - (사이트명) 매물 보기: URL / - 💬 빠른 채팅: URL
+  // 사이트별 본문에는 링크 줄이 "- 당근마켓 매물 보기:" · "- 중고나라 매물 보기:" · "- 번개장터 매물 보기:" 처럼
+  // 사이트명이 앞에 붙는다(예전 정규식은 사이트명 없는 "- 매물 보기:" 만 읽어 링크를 모두 놓쳤다).
   function parseItems(body) {
     if (!body) return [];
-    const blocks = String(body).split(/\n###\s+/).slice(1); // 첫 블록(인트로) 제외
+    const blocks = String(body).split(/(?:^|\n)###\s+/).filter((b, i) => i > 0); // 첫 블록(인트로) 제외
     return blocks.map((blk) => {
       const lines = blk.split('\n');
       const item = {
         title: lines[0].replace(/^\d+\.\s*/, '').trim(),
         price: '',
         region: '',
+        posted: '',
         url: '',
         chat: '',
       };
@@ -138,7 +163,8 @@ const GHData = (function () {
       for (const ln of lines.slice(1)) {
         if ((mm = ln.match(/^-\s*가격:\s*(.+)$/))) item.price = mm[1].trim();
         else if ((mm = ln.match(/^-\s*지역:\s*(.+)$/))) item.region = mm[1].trim();
-        else if ((mm = ln.match(/^-\s*매물\s*보기:\s*(.+)$/))) item.url = mm[1].trim();
+        else if ((mm = ln.match(/^-\s*(?:등록일|등록일시):\s*(.+)$/))) item.posted = mm[1].trim();
+        else if ((mm = ln.match(/^-\s*(?:.+?\s+)?매물\s*보기:\s*(.+)$/))) item.url = mm[1].trim();
         else if ((mm = ln.match(/빠른\s*채팅:\s*(.+)$/))) item.chat = mm[1].trim();
       }
       return item;
@@ -157,17 +183,20 @@ const GHData = (function () {
     const cnt = it.count != null ? `<span class="badge count">${it.count}건</span>` : '';
     const kw = it.keyword ? `<b>${escapeHtml(it.keyword)}</b>` : escapeHtml(it.rawTitle);
     const loc = it.location ? escapeHtml(it.location) : '전국';
+    const issueUrl = safeHttpUrl(it.url);
 
     let table = '';
     const items = it.items || [];
     if (items.length) {
       const rows = items
         .map((m, i) => {
-          const link = m.url
-            ? `<a href="${escapeHtml(m.url)}" target="_blank" rel="noopener">🔗 보기</a>`
+          const itemUrl = safeHttpUrl(m.url);
+          const chatUrl = safeHttpUrl(m.chat);
+          const link = itemUrl
+            ? `<a href="${escapeHtml(itemUrl)}" target="_blank" rel="noopener">🔗 보기</a>`
             : '—';
-          const chat = m.chat
-            ? `<a href="${escapeHtml(m.chat)}" target="_blank" rel="noopener">💬 채팅</a>`
+          const chat = chatUrl
+            ? `<a href="${escapeHtml(chatUrl)}" target="_blank" rel="noopener">💬 채팅</a>`
             : '—';
           return (
             `<tr><td>${i + 1}</td><td class="it-title">${escapeHtml(m.title || '(제목 없음)')}</td>` +
@@ -190,7 +219,9 @@ const GHData = (function () {
       `<div class="issue-meta"><span>#${it.number}</span>` +
       `<span>🕑 ${fmtRelative(it.createdAt)}</span>` +
       `<span>${fmtDate(it.createdAt)}</span>` +
-      `<a href="${escapeHtml(it.url)}" target="_blank" rel="noopener" class="issue-link">GitHub 이슈 ↗</a>` +
+      (issueUrl
+        ? `<a href="${escapeHtml(issueUrl)}" target="_blank" rel="noopener" class="issue-link">GitHub 이슈 ↗</a>`
+        : '') +
       '</div>' +
       table +
       '</div>'
@@ -223,8 +254,14 @@ const GHData = (function () {
     }[c]));
   }
 
+  // 이슈 본문에 적힌 링크는 http(s) 주소만 허용한다(javascript: 등 위험한 스킴 차단).
+  function safeHttpUrl(u) {
+    const s = String(u == null ? '' : u).trim();
+    return /^https?:\/\//i.test(s) ? s : '';
+  }
+
   return {
     REPO, SITES, SITE_BY_KEY,
-    fetchWatches, fetchIssues, issueCardHtml, fmtDate, fmtRelative, escapeHtml,
+    fetchWatches, fetchIssues, issueCardHtml, fmtDate, fmtRelative, escapeHtml, safeHttpUrl,
   };
 })();
