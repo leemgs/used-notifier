@@ -155,23 +155,21 @@
       "enabled": true
     },
     {
-      "id": "s24+-256gb-전국",
+      "id": "s24-256",
       "keyword": "S24+ 256",
       "location": "",
       "sites": [
-        "daangn",
-        "joongna"
+        "daangn"
       ],
       "email": "leemgs@gmail.com",
       "enabled": true
     },
     {
-      "id": "s24-플러스-256gb-전국",
+      "id": "s24-플러스-256",
       "keyword": "S24 플러스 256",
       "location": "",
       "sites": [
-        "daangn",
-        "joongna"
+        "daangn"
       ],
       "email": "leemgs@gmail.com",
       "enabled": true
