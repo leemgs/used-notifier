@@ -162,7 +162,7 @@
         "daangn"
       ],
       "email": "leemgs@gmail.com",
-      "enabled": true
+      "enabled": false
     },
     {
       "id": "s24-플러스-256",
@@ -172,7 +172,7 @@
         "daangn"
       ],
       "email": "leemgs@gmail.com",
-      "enabled": true
+      "enabled": false
     },
     {
       "id": "s24-36만원이하",
@@ -183,7 +183,6 @@
       ],
       "maxPrice": 360000,
       "excludeKeywords": [
-        "케이스",
         "필름",
         "강화유리",
         "빈상자",
@@ -208,7 +207,6 @@
       ],
       "maxPrice": 360000,
       "excludeKeywords": [
-        "케이스",
         "필름",
         "강화유리",
         "빈상자",
