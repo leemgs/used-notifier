@@ -78,7 +78,7 @@ function buildIssueBody(watch, items, chatMessage, siteName, siteKey) {
     lines.push(`### ${i + 1}. ${it.title || '(제목 없음)'}`);
     if (it.price) lines.push(`- 가격: ${it.price}`);
     if (it.region) lines.push(`- 지역: ${it.region}`);
-    if (it.publishedAt) lines.push(`- 등록일: ${new Date(it.publishedAt).toLocaleString('ko-KR')}`);
+    if (it.publishedAt) lines.push(`- 등록일: ${new Date(it.publishedAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })}`);
     lines.push(`- ${site} 매물 보기: ${it.url}`);
     lines.push(`- 💬 빠른 채팅: ${chatHelperLink(it, message, siteKey)}`);
     lines.push('');

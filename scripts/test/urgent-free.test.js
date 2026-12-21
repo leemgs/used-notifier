@@ -10,7 +10,7 @@ const {
   splitUrgentFreeItems,
   formatElapsed,
 } = require('../free');
-const { buildSubject, buildHtml, buildText } = require('../mailer');
+const { buildSubject, buildHtml, buildText, formatKstDateTime } = require('../mailer');
 const { parseItems: parseDaangn, matchesWatch } = require('../daangn');
 
 const NOW = Date.parse('2026-12-20T09:00:00Z');
@@ -180,10 +180,58 @@ test('긴급 나눔은 이메일 최상단 전용 섹션에 일반 매물보다 
   assert.ok(text.indexOf('방금 나눔') < text.indexOf('오래된 나눔'));
   assert.ok(text.indexOf('방금 나눔') < text.indexOf('유료 매물'));
   assert.match(text, /\[긴급 나눔 · 방금 전 등록\]/);
+});
 
-  // 긴급 나눔이 없으면 전용 섹션/제목 표시 없이 기존 형식을 유지한다.
-  const htmlNoUrgent = buildHtml(watch, items.slice(0, 2), message, '당근마켓', undefined, NOW);
+test('긴급 나눔이 없으면 전용 섹션/제목 표시 없이 기존 형식을 유지한다', () => {
+  const watch = { keyword: '나눔', location: '수원시' };
+  const oldFree = {
+    id: '1', title: '오래된 나눔', price: '나눔', priceValue: 0,
+    publishedAt: new Date(NOW - 120 * 60000).toISOString(), url: 'https://example.com/1',
+  };
+  const paid = {
+    id: '3', title: '유료 매물', price: '10,000원', priceValue: 10000,
+    publishedAt: new Date(NOW - 5 * 60000).toISOString(), url: 'https://example.com/3',
+  };
+  const htmlNoUrgent = buildHtml(watch, [oldFree, paid], '구매 가능할까요?', '당근마켓', undefined, NOW);
   assert.ok(!htmlNoUrgent.includes('[⚡ 30분 이내 긴급 나눔]'));
-  const textNoUrgent = buildText(watch, items.slice(0, 2), message, '당근마켓', { key: 'daangn' }, NOW);
+  const textNoUrgent = buildText(watch, [oldFree, paid], '구매 가능할까요?', '당근마켓', { key: 'daangn' }, NOW);
   assert.ok(!textNoUrgent.includes('[⚡ 30분 이내 긴급 나눔]'));
+});
+
+test('이메일 안에서 긴급 나눔과 일반 매물은 겹치지 않고 전체 건수와 일치한다(섹션 간 중복 없음)', () => {
+  const watch = { keyword: '나눔', location: '수원시' };
+  const items = [
+    { id: 'u1', title: '긴급 A', priceValue: 0, postedText: '방금 전', url: 'https://example.com/u1' },
+    { id: 'r1', title: '일반 A', priceValue: 0, postedText: '2시간 전', url: 'https://example.com/r1' },
+    { id: 'u2', title: '긴급 B', priceValue: 0, publishedAt: new Date(NOW - 5 * 60000).toISOString(), url: 'https://example.com/u2' },
+    { id: 'r2', title: '일반 B', priceValue: 5000, postedText: '방금 전', url: 'https://example.com/r2' },
+  ];
+  const { urgent, regular } = splitUrgentFreeItems(items, NOW);
+  assert.equal(urgent.length + regular.length, items.length);
+  const urgentIds = new Set(urgent.map((it) => it.id));
+  assert.equal(regular.some((it) => urgentIds.has(it.id)), false);
+
+  const html = buildHtml(watch, items, '구매 가능할까요?', '당근마켓', undefined, NOW);
+  // 각 매물 제목은 메일 전체에서 정확히 한 번씩만 등장한다(긴급/일반 섹션 중복 없음).
+  for (const it of items) {
+    const hits = html.split(it.title).length - 1;
+    assert.equal(hits, 1, `${it.title} 이메일 내 등장 횟수`);
+  }
+  assert.match(html, /무료 나눔 <b>2<\/b>건/);
+  assert.match(html, /일반 매물 \(2건\)/);
+});
+
+test('등록일은 러너 시간대(UTC)와 무관하게 항상 한국 시간(KST)으로 표시한다', () => {
+  // 2026-12-21 01:49:22 UTC = 2026-12-21 10:49:22 KST
+  assert.equal(formatKstDateTime('2026-12-21T01:49:22.000Z'), '2026. 12. 21. 오전 10:49:22');
+  const watch = { keyword: '나눔', location: '수원시' };
+  const item = {
+    id: 'rice', title: '쌀 15kg 나눔', price: '나눔', priceValue: 0,
+    publishedAt: '2026-12-21T01:49:22.000Z', region: '광교1동', url: 'https://example.com/rice',
+  };
+  const now = Date.parse('2026-12-21T01:55:00Z');
+  const html = buildHtml(watch, [item], '구매 가능할까요?', '당근마켓', undefined, now);
+  assert.match(html, /등록일 2026\. 12\. 21\. 오전 10:49:22/);
+  const text = buildText(watch, [item], '구매 가능할까요?', '당근마켓', { key: 'daangn' }, now);
+  assert.match(text, /등록일: 2026\. 12\. 21\. 오전 10:49:22/);
 });

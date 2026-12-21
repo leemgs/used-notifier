@@ -22,6 +22,16 @@ const {
 
 const DASHBOARD_URL = 'https://leemgs.github.io/used-notifier/';
 
+// 등록일 표시용: GitHub Actions 러너(UTC) 시간대와 무관하게 항상 한국 시간(KST)으로
+// 보여 준다. (UTC 로 찍히면 방금 올라온 매물이 9시간 전처럼 보여 혼동된다.)
+const KST_TIME_ZONE = 'Asia/Seoul';
+function formatKstDateTime(value) {
+  if (!value) return '';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleString('ko-KR', { timeZone: KST_TIME_ZONE });
+}
+
 // 이메일 제목. 30분 이내 긴급 나눔이 있으면 제목 맨 앞에 표시해 묻히지 않게 한다.
 function buildSubject(watch, items, site, now = Date.now()) {
   const { urgent } = splitUrgentFreeItems(items, now);
@@ -75,7 +85,7 @@ async function sendNewItemsEmail({ to, watch, items, chatMessage, source, siteNa
 }
 
 function postedLine(it, now, urgent) {
-  if (it.publishedAt) return new Date(it.publishedAt).toLocaleString('ko-KR');
+  if (it.publishedAt) return formatKstDateTime(it.publishedAt);
   const age = elapsedMinutes(it, now);
   const ago = formatElapsed(age);
   if (ago) return ago;
@@ -92,7 +102,7 @@ function pushTextItem(lines, it, i, site, message, theme, now, urgent) {
   }
   if (it.price) lines.push(`   가격: ${it.price}`);
   if (it.region) lines.push(`   지역: ${it.region}`);
-  if (it.publishedAt) lines.push(`   등록일: ${new Date(it.publishedAt).toLocaleString('ko-KR')}`);
+  if (it.publishedAt) lines.push(`   등록일: ${formatKstDateTime(it.publishedAt)}`);
   else if (it.postedText) lines.push(`   등록: ${it.postedText}`);
   lines.push(`   ${site} 매물: ${it.url}`);
   lines.push(`   빠른 채팅: ${chatHelperLink(it, message, theme.key)}`);
@@ -166,7 +176,7 @@ function buildCardHtml(it, { siteName, t, message, urgent, now }) {
         <div style="margin-top:2px;color:#888;font-size:13px;">${esc(it.region || '')}</div>
         ${
           it.publishedAt
-            ? `<div style="margin-top:2px;color:#888;font-size:13px;">등록일 ${esc(new Date(it.publishedAt).toLocaleString('ko-KR'))}</div>`
+            ? `<div style="margin-top:2px;color:#888;font-size:13px;">등록일 ${esc(formatKstDateTime(it.publishedAt))}</div>`
             : it.postedText
               ? `<div style="margin-top:2px;color:#888;font-size:13px;">등록 ${esc(it.postedText)}</div>`
               : ''
@@ -258,4 +268,4 @@ function buildHtml(watch, items, message, site, theme, now = Date.now()) {
 </html>`;
 }
 
-module.exports = { sendNewItemsEmail, buildHtml, buildText, buildSubject };
+module.exports = { sendNewItemsEmail, buildHtml, buildText, buildSubject, formatKstDateTime };

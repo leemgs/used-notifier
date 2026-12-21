@@ -24,14 +24,16 @@ const ROOT = path.resolve(__dirname, '..');
 const CONFIG_PATH = path.join(ROOT, 'config', 'watches.json');
 const STATE_PATH = path.join(ROOT, 'state', 'seen.json');
 
-// 감시 항목당 상태에 보관하는 최대 매물 ID 개수 (파일 비대화 방지, 안전 상한)
-const MAX_SEEN_PER_WATCH = 3000;
-// 마지막으로 본 지 이 일수를 넘긴 매물 기록은 삭제한다. 이 기간 안에 매물이 계속
-// 노출되면 last-seen 날짜가 갱신되어 만료되지 않으므로 재알림이 생기지 않는다.
-// (예전 500개 개수 제한은 매물이 많을 때 아직 판매 중인 매물을 밀어내 재알림을 유발했다.)
+// 감시 항목당 상태에 보관하는 최대 매물 ID 개수 (0 = 제한 없음 / 영구 보관).
+// 이미 알린 매물을 개수 상한으로 밀어내면 다음 실행에서 그 매물이 다시 '신규'로
+// 잡혀 중복 알림이 나므로 기본은 상한을 두지 않는다.
+const MAX_SEEN_PER_WATCH = 0;
+// 마지막으로 본 지 이 일수를 넘긴 기록은 삭제한다. 0 = 삭제하지 않음(영구 보관).
+// 이미 한 번 알린 매물은 다시 알리지 않는 것이 원칙이므로 기본은 영구 보관이다.
+// (관리 목적으로 환경변수 SEEN_RETENTION_DAYS 를 양수로 주면 그 기간 뒤 정리한다.)
 const SEEN_RETENTION_DAYS = Number(process.env.SEEN_RETENTION_DAYS) > 0
   ? Number(process.env.SEEN_RETENTION_DAYS)
-  : 30;
+  : 0;
 
 // 한국 시간(Asia/Seoul, UTC+9·DST 없음) 기준 오늘 날짜 'YYYY-MM-DD'.
 function kstDay(ms = Date.now()) {
@@ -59,21 +61,75 @@ function normalizeSeen(entry, today) {
   return map;
 }
 
-// 보존 기간이 지난 기록을 삭제하고, 안전 상한을 초과하면 오래된 기록부터 제거한다.
+// 보존 기간(retentionDays > 0)이 지난 기록을 삭제하고, 안전 상한(maxCount > 0)을
+// 초과하면 오래된 기록부터 제거한다. 0 이면 해당 정리는 하지 않는다(기본: 영구 보관).
 // 실제로 무언가 삭제되면 true 를 반환한다.
 function pruneSeen(map, today, retentionDays = SEEN_RETENTION_DAYS, maxCount = MAX_SEEN_PER_WATCH) {
   let changed = false;
-  for (const k of Object.keys(map)) {
-    if (daysBetweenDays(map[k], today) > retentionDays) {
+  if (retentionDays > 0) {
+    for (const k of Object.keys(map)) {
+      if (daysBetweenDays(map[k], today) > retentionDays) {
+        delete map[k];
+        changed = true;
+      }
+    }
+  }
+  const keys = Object.keys(map);
+  if (maxCount > 0 && keys.length > maxCount) {
+    keys.sort((a, b) => (map[a] < map[b] ? -1 : map[a] > map[b] ? 1 : 0)); // 오래된 날짜 먼저
+    for (const k of keys.slice(0, keys.length - maxCount)) {
       delete map[k];
       changed = true;
     }
   }
-  const keys = Object.keys(map);
-  if (maxCount && keys.length > maxCount) {
-    keys.sort((a, b) => (map[a] < map[b] ? -1 : map[a] > map[b] ? 1 : 0)); // 오래된 날짜 먼저
-    for (const k of keys.slice(0, keys.length - maxCount)) {
-      delete map[k];
+  return changed;
+}
+
+// 상태 맵에 id 가 이미 있으면 "이미 한 번 알린 매물"이다(값은 마지막으로 본 날짜).
+function isSeen(seenMap, id) {
+  return id != null && Object.prototype.hasOwnProperty.call(seenMap, String(id));
+}
+
+// 검색 결과에서 아직 한 번도 알리지 않은 매물만 고른다.
+//  - 한 번이라도 알린 매물(id 가 상태 맵에 있음)은 날짜와 무관하게 다시 알리지 않는다.
+//  - 같은 id 가 결과에 중복으로 들어오면 첫 번째 하나만 남긴다(섹션 간 중복 표시 방지).
+function selectNewItems(found, seenMap) {
+  const out = [];
+  const picked = new Set();
+  for (const it of found || []) {
+    if (!it || it.id == null) continue;
+    const id = String(it.id);
+    if (isSeen(seenMap, id) || picked.has(id)) continue;
+    picked.add(id);
+    out.push(it);
+  }
+  return out;
+}
+
+// 이번 실행에서 다시 확인된(계속 노출 중인) 이미 알린 매물의 '마지막으로 본 날짜'를
+// 오늘로 갱신한다. 계속 판매 중인 매물의 기록이 오래됐다고 지워져 재알림되지 않게 한다.
+function touchSeen(seenMap, found, today) {
+  let changed = false;
+  for (const it of found || []) {
+    if (!it || it.id == null) continue;
+    const id = String(it.id);
+    if (isSeen(seenMap, id) && seenMap[id] !== today) {
+      seenMap[id] = today;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+// 알림(이메일 발송)에 성공한 매물만 '알림 완료'로 기록한다.
+// 발송에 실패한 매물은 호출하지 않아 다음 실행에서 다시 시도된다.
+function markNotified(seenMap, items, today) {
+  let changed = false;
+  for (const it of items || []) {
+    if (!it || it.id == null) continue;
+    const id = String(it.id);
+    if (seenMap[id] !== today) {
+      seenMap[id] = today;
       changed = true;
     }
   }
@@ -221,18 +277,20 @@ async function main() {
 
     console.log(`  조건 일치 매물: ${found.length}건`);
 
-    // 상태를 {id: 마지막으로 알린 날짜(KST)} 맵으로 다룬다. "매일 1회 리마인더":
-    // 같은 매물이라도 하루(한국 시간 기준)에 한 번만 알린다. 계속 노출되는 매물은
-    // 매일 한 번씩 다시 알림받고(리마인더), 같은 날 여러 번 실행돼도 중복 알림은 없다.
-    // 판매되어 사라지면 보존기간 이후 기록이 삭제된다.
+    // 상태를 {id: 마지막으로 본 날짜(KST)} 맵으로 다룬다. 키 존재 자체가 "이미 한 번
+    // 알린 매물"을 뜻하며, 같은 매물은 날짜가 바뀌어도 다시 알리지 않는다(영구 중복 방지).
+    // 계속 판매 중으로 노출되는 매물은 마지막으로 본 날짜만 갱신한다.
     const today = kstDay();
     const prevRaw = state[stateKey] != null ? state[stateKey] : legacy;
     const seenMap = normalizeSeen(prevRaw, today);
     let changed = Array.isArray(prevRaw); // 구버전(배열) → 객체 마이그레이션도 변경으로 간주
 
-    // 오늘 아직 알리지 않은 매물(기록 날짜가 오늘이 아님)만 알린다.
-    // 구버전 배열에서 마이그레이션된 항목은 오늘 날짜로 승격되어 첫날 중복 알림을 막는다.
-    const newItems = found.filter((it) => it.id != null && seenMap[it.id] !== today);
+    // 계속 노출 중인 매물(이미 알린 매물)은 마지막으로 본 날짜를 오늘로 갱신한다.
+    if (touchSeen(seenMap, found, today)) changed = true;
+
+    // 아직 한 번도 알리지 않은 매물만 알린다(같은 id 중복 제거 포함).
+    // 구버전 배열에서 마이그레이션된 항목은 상태 맵에 있으므로 다시 알리지 않는다.
+    const newItems = selectNewItems(found, seenMap);
 
     // 상태 맵을 정리(만료·상한)하고, 변경이 있으면 저장 대상으로 표시하는 헬퍼.
     const persist = () => {
@@ -264,25 +322,16 @@ async function main() {
       continue;
     }
 
-    // 두 채널(이슈/이메일)을 각각 시도한다. 하나라도 성공하면 "알림함"으로 간주.
-    let notified = false;
-
-    if (wantIssue) {
-      try {
-        const issue = await createIssue({ watch, items: newItems, chatMessage, source });
-        console.log(`  🐙 GitHub 이슈 등록 완료 → #${issue.number} ${issue.html_url}`);
-        notified = true;
-      } catch (err) {
-        console.error(`  ✖ 이슈 등록 실패: ${err.message}`);
-        errors.push(`${id}/${siteKey} 이슈: ${err.message}`);
-      }
-    }
+    // 이메일 발송을 먼저 시도하고, 이메일 발송에 성공한 경우에만 '알림 완료'로 기록한다.
+    // (발송 실패 시 기록하지 않아 다음 실행에서 재시도한다 → 같은 매물 중복 발송 방지)
+    let emailSent = false;
+    let issueSent = false;
 
     if (wantEmail) {
       try {
         await sendNewItemsEmail({ to, watch, items: newItems, chatMessage, source });
         console.log(`  ✉ 이메일 발송 완료 → ${to.join(', ')}`);
-        notified = true;
+        emailSent = true;
       } catch (err) {
         console.error(`  ✖ 이메일 발송 실패: ${err.message}`);
         errors.push(`${id}/${siteKey} 이메일: ${err.message}`);
@@ -304,17 +353,33 @@ async function main() {
       }
     }
 
+    // GitHub 이슈는 이메일 발송에 성공했을 때만(또는 이메일 알림이 꺼져 있을 때만) 등록한다.
+    // 이메일 발송이 실패해 다음 실행에서 재시도될 때 같은 매물의 이슈가 중복 생성되는 것을 막는다.
+    if (wantIssue && (!wantEmail || emailSent)) {
+      try {
+        const issue = await createIssue({ watch, items: newItems, chatMessage, source });
+        console.log(`  🐙 GitHub 이슈 등록 완료 → #${issue.number} ${issue.html_url}`);
+        issueSent = true;
+      } catch (err) {
+        console.error(`  ✖ 이슈 등록 실패: ${err.message}`);
+        errors.push(`${id}/${siteKey} 이슈: ${err.message}`);
+      }
+    }
+
+    // 알림 성공 판정: 이메일을 쓰면 이메일 발송 성공이 기준(이메일이 주 채널).
+    // 이메일을 끈 경우에는 이슈 등록 성공 여부로 판단한다.
+    const notified = wantEmail ? emailSent : wantIssue ? issueSent : true;
+
     if (!notified) {
-      // 모든 알림 채널이 실패하면 신규 매물은 기록하지 않아 다음 실행 때 재시도한다.
-      // (이미 본 매물의 날짜 갱신/만료 정리는 반영해도 안전하다.)
-      console.warn('  ⚠ 알림 실패로 상태를 갱신하지 않습니다(다음 실행에 재시도).');
+      // 알림 실패: 신규 매물은 기록하지 않아 다음 실행 때 재시도한다.
+      // (이미 알린 매물의 마지막으로 본 날짜 갱신은 반영해도 안전하다.)
+      console.warn('  ⚠ 알림 실패로 신규 매물을 상태에 기록하지 않습니다(다음 실행에 재시도).');
       persist();
       continue;
     }
 
     // 알림 성공: 신규 매물을 오늘 날짜로 기록한다.
-    for (const it of newItems) if (it.id != null) seenMap[it.id] = today;
-    changed = true;
+    if (markNotified(seenMap, newItems, today)) changed = true;
     persist();
   }
 
@@ -341,4 +406,13 @@ if (require.main === module) {
   });
 }
 
-module.exports = { kstDay, daysBetweenDays, normalizeSeen, pruneSeen };
+module.exports = {
+  kstDay,
+  daysBetweenDays,
+  normalizeSeen,
+  pruneSeen,
+  isSeen,
+  selectNewItems,
+  touchSeen,
+  markNotified,
+};
