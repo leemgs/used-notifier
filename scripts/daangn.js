@@ -588,6 +588,18 @@ function keywordMatches(title, keyword) {
   return tokens.every((tok) => t.includes(tok));
 }
 
+// 제외 키워드(오탐 필터). watch.excludeKeywords 에 문자열 배열(또는 쉼표구분 문자열)로
+// 지정한 단어가 제목에 포함되면 매칭하지 않는다. 예: ["케이스", "필름", "부품용"]
+// → "S24+ 케이스" 같은 액세서리·부품 매물을 알림에서 걸러낸다.
+// keywordMatches 와 같은 규칙(normalize)으로 공백·대소문자를 무시하고 비교한다.
+function excludeKeywordMatches(title, watch) {
+  const raw = watch && watch.excludeKeywords;
+  if (!raw) return false;
+  const list = Array.isArray(raw) ? raw : String(raw).split(',');
+  const t = normalize(title);
+  return list.map(normalize).filter(Boolean).some((tok) => t.includes(tok));
+}
+
 // 희망 금액(이하) 필터.
 // - maxPrice 미설정: 금액 제한 없음
 // - maxPrice 0: 무료 매물(priceValue === 0)만 통과
@@ -743,6 +755,8 @@ function matchesWatch(item, watch) {
   ) {
     return false;
   }
+  // 제외 키워드(케이스·필름·부품용 등)가 제목에 있으면 알리지 않는다.
+  if (excludeKeywordMatches(item.title, watch)) return false;
   if (!priceWithinMax(item, watch)) return false;
   if (!ageWithinMax(item, watch)) return false;
 
@@ -986,6 +1000,7 @@ module.exports = {
   fetchSearchHtml,
   parseItems,
   matchesWatch,
+  excludeKeywordMatches,
   searchDaangn,
   normalize,
   describeMaxAge,

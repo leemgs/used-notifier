@@ -173,6 +173,56 @@
       ],
       "email": "leemgs@gmail.com",
       "enabled": true
+    },
+    {
+      "id": "s24-36만원이하",
+      "keyword": "S24+",
+      "location": "",
+      "sites": [
+        "daangn"
+      ],
+      "maxPrice": 360000,
+      "excludeKeywords": [
+        "케이스",
+        "필름",
+        "강화유리",
+        "빈상자",
+        "빈 박스",
+        "부품용",
+        "메인보드",
+        "액정만",
+        "파손 있",
+        "파손있",
+        "파손폰",
+        "침수"
+      ],
+      "email": "leemgs@gmail.com",
+      "enabled": true
+    },
+    {
+      "id": "s24-플러스-36만원이하",
+      "keyword": "S24 플러스",
+      "location": "",
+      "sites": [
+        "daangn"
+      ],
+      "maxPrice": 360000,
+      "excludeKeywords": [
+        "케이스",
+        "필름",
+        "강화유리",
+        "빈상자",
+        "빈 박스",
+        "부품용",
+        "메인보드",
+        "액정만",
+        "파손 있",
+        "파손있",
+        "파손폰",
+        "침수"
+      ],
+      "email": "leemgs@gmail.com",
+      "enabled": true
     }
   ]
 }

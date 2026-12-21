@@ -456,6 +456,10 @@ $('edit-form').addEventListener('submit', (e) => {
   // undefined 필드 제거
   Object.keys(entry).forEach((k) => entry[k] === undefined && delete entry[k]);
 
+  // 관리 화면에 입력란이 없는 필드(excludeKeywords)는 수정 시에도 보존한다.
+  const prevEntry = index >= 0 ? data.watches[index] : null;
+  if (prevEntry && prevEntry.excludeKeywords) entry.excludeKeywords = prevEntry.excludeKeywords;
+
   // 같은 id(키워드-지역)가 이미 있으면 저장 시 구분이 안 되므로 막아 준다(수정 중인 자기 자신은 제외).
   const dup = data.watches.findIndex((w, i) => i !== index && w && w.id === entry.id);
   if (dup >= 0 && dup !== index) {

@@ -73,3 +73,41 @@ test('구조적 제목이 없으면 URL 슬러그에서 상품명을 복원한�
   assert.ok(item, '매물이 파싱되어야 한다');
   assert.ok(item.title.includes('노트20'), `슬러그 복원 실패: '${item.title}'`);
 });
+
+test('excludeKeywords 제외 키워드가 제목에 있으면 매칭하지 않는다', () => {
+  const watch = {
+    keyword: 'S24+',
+    location: '',
+    maxPrice: 360000,
+    excludeKeywords: ['케이스', '필름', '빈상자', '빈 박스', '부품용', '파손 있'],
+  };
+  const base = { region: '매탄동', status: 'Ongoing' };
+
+  // 정상 휴대폰 매물은 통과(36만원 이하)
+  assert.equal(
+    matchesWatch({ ...base, title: '갤럭시 S24+ 256GB 바이올렛', priceValue: 300000 }, watch),
+    true
+  );
+  // 제외 키워드가 제목에 있으면 알리지 않는다(공백·대소문자 무시)
+  assert.equal(matchesWatch({ ...base, title: 'S24+ 케이스 판매', priceValue: 15000 }, watch), false);
+  assert.equal(matchesWatch({ ...base, title: '갤럭시 S24+ 강화필름', priceValue: 8000 }, watch), false);
+  assert.equal(matchesWatch({ ...base, title: '갤럭시 S24+ 빈상자', priceValue: 5000 }, watch), false);
+  assert.equal(matchesWatch({ ...base, title: 'S24+ 부품용', priceValue: 90000 }, watch), false);
+  assert.equal(matchesWatch({ ...base, title: 'S24+ 액정 파손 있음', priceValue: 120000 }, watch), false);
+  // 제외 키워드가 없어도 36만원을 넘으면 통과하지 않는다
+  assert.equal(
+    matchesWatch({ ...base, title: '갤럭시 S24+ 256GB 바이올렛', priceValue: 480000 }, watch),
+    false
+  );
+  // "파손 없음" 같은 정상 문구는 제외 목록("파손 있")에 걸리지 않는다
+  assert.equal(
+    matchesWatch({ ...base, title: 'S24+ 256 액정 파손 없음 깨끗합니다', priceValue: 320000 }, watch),
+    true
+  );
+});
+
+test('excludeKeywords 는 쉼표구분 문자열도 지원한다', () => {
+  const watch = { keyword: 'S24+', location: '', excludeKeywords: '케이스, 필름' };
+  assert.equal(matchesWatch({ title: 'S24+ 필름', priceValue: 5000, region: '매탄동' }, watch), false);
+  assert.equal(matchesWatch({ title: 'S24+ 256', priceValue: 300000, region: '매탄동' }, watch), true);
+});

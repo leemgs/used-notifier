@@ -8,6 +8,7 @@ const {
   normalizeSeen,
   pruneSeen,
   isSeen,
+  collectOtherSeenIds,
   selectNewItems,
   touchSeen,
   markNotified,
@@ -163,4 +164,30 @@ test('기록은 기본적으로 영구 보관되어 오래 지나도 같은 매�
   // 같은 매물이 다시 나타나도 재알림하지 않는다.
   r = simulateRun(r.seenMap, ['gone'], '2026-08-30');
   assert.deepEqual(r.newIds, []);
+});
+
+test('다른 감시 항목(같은 사이트)에서 이미 알린 매물 ID 를 모아 중복 알림을 막는다', () => {
+  const state = {
+    's24-256::daangn': { shared: '2026-12-21', oldOnly: '2026-12-20' },
+    's24-플러스-256::daangn': { p: '2026-12-21' },
+    's24-256::joongna': { otherSite: '2026-12-21' },
+    's24-수원시::daangn': { legacyMap: '2026-09-27' },
+    's24-36만원이하::daangn': { mine: '2026-12-21' },
+    '옛-당근-감시': ['legacyArray'],
+  };
+  const others = collectOtherSeenIds(state, 's24-36만원이하', 'daangn');
+  for (const id of ['shared', 'oldOnly', 'p', 'legacyMap', 'legacyArray']) {
+    assert.equal(others.has(id), true, `${id} 는 다른 항목이 이미 알린 매물`);
+  }
+  // 자기 자신의 기록과 다른 사이트(joongna)의 기록은 제외 대상이 아니다.
+  assert.equal(others.has('mine'), false);
+  assert.equal(others.has('otherSite'), false);
+
+  // 겹치는 매물은 신규 목록에서 빠진다.
+  const found = [{ id: 'shared' }, { id: 'mine' }, { id: 'fresh' }];
+  const newItems = selectNewItems(found, {}).filter((it) => !others.has(String(it.id)));
+  assert.deepEqual(
+    newItems.map((it) => it.id),
+    ['mine', 'fresh']
+  );
 });

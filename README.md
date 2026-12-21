@@ -307,6 +307,7 @@ flowchart TD
 | `sites` | 검색할 사이트 배열 `["daangn","joongna","bunjang"]`. **미지정이면 전체(당근+중고나라+번개장터)** |
 | `location` | 구매 가능 지역 (매물 지역/제목에 포함되면 매칭). **비우면 전국** |
 | `maxPrice` | 희망 금액(원). 양수는 해당 금액 **이하**, `0`은 무료 매물(당근 **나눔**, 중고나라·번개장터 **0원**)만 알림. 미지정이면 제한 없음 |
+| `excludeKeywords` | 제외 키워드 배열(예: `["케이스","필름"]`). 제목에 포함되면 알리지 않음(공백·대소문자 무시) |
 | `email` | 알림 수신 이메일 (없으면 `defaultEmail` 사용). **여러 명**은 배열 `["a@x.com","b@y.com"]` 또는 쉼표구분 문자열 `"a@x.com, b@y.com"` |
 | `chatMessage` | 채팅 도우미에 미리 채울 인사말 (없으면 `defaultChatMessage`) |
 | `enabled` | `false` 면 검사 제외 |

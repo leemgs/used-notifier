@@ -90,6 +90,31 @@ function isSeen(seenMap, id) {
   return id != null && Object.prototype.hasOwnProperty.call(seenMap, String(id));
 }
 
+// state 에서 (ownId, siteKey) 를 제외한 다른 감시 항목(같은 사이트)이 이미 알린 매물 ID 집합.
+// 예: 'S24+' 감시와 'S24+ 256' 감시가 같은 매물에 겹쳐 걸려도 이메일은 한 번만 보내게 한다.
+// state 키는 '감시ID::사이트' 형식이며, 구버전 flat 키(state[watchId])는 당근 전용 상태로 본다.
+function collectOtherSeenIds(state, ownId, siteKey) {
+  const ids = new Set();
+  const addFrom = (entry) => {
+    if (Array.isArray(entry)) {
+      for (const id of entry) if (id != null) ids.add(String(id));
+    } else if (entry && typeof entry === 'object') {
+      for (const k of Object.keys(entry)) ids.add(String(k));
+    }
+  };
+  for (const key of Object.keys(state || {})) {
+    const sep = key.lastIndexOf('::');
+    if (sep >= 0) {
+      const otherId = key.slice(0, sep);
+      const keySite = key.slice(sep + 2);
+      if (keySite === siteKey && otherId !== ownId) addFrom(state[key]);
+    } else if (siteKey === 'daangn' && key !== ownId) {
+      addFrom(state[key]);
+    }
+  }
+  return ids;
+}
+
 // 검색 결과에서 아직 한 번도 알리지 않은 매물만 고른다.
 //  - 한 번이라도 알린 매물(id 가 상태 맵에 있음)은 날짜와 무관하게 다시 알리지 않는다.
 //  - 같은 id 가 결과에 중복으로 들어오면 첫 번째 하나만 남긴다(섹션 간 중복 표시 방지).
@@ -290,7 +315,10 @@ async function main() {
 
     // 아직 한 번도 알리지 않은 매물만 알린다(같은 id 중복 제거 포함).
     // 구버전 배열에서 마이그레이션된 항목은 상태 맵에 있으므로 다시 알리지 않는다.
-    const newItems = selectNewItems(found, seenMap);
+    // 같은 매물이 다른 감시 항목(같은 사이트)에서 이미 알림을 보낸 적이 있으면
+    // 겹치는 키워드라도 이 감시 항목에서는 다시 알리지 않는다.
+    const otherSeen = collectOtherSeenIds(state, id, siteKey);
+    const newItems = selectNewItems(found, seenMap).filter((it) => !otherSeen.has(String(it.id)));
 
     // 상태 맵을 정리(만료·상한)하고, 변경이 있으면 저장 대상으로 표시하는 헬퍼.
     const persist = () => {
@@ -412,6 +440,7 @@ module.exports = {
   normalizeSeen,
   pruneSeen,
   isSeen,
+  collectOtherSeenIds,
   selectNewItems,
   touchSeen,
   markNotified,
