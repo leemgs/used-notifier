@@ -6,14 +6,18 @@
  * 초대받은 사용자를 위한 정보 공간용으로, 코드를 입력해야 페이지 내용을 보여준다.
  *   1) docs/config/access.json 에서 접속 코드의 SHA-256 해시(digest)만 읽는다(평문 미저장).
  *   2) 입력한 코드를 브라우저에서 SHA-256으로 해시해 digest 와 비교한다.
- *   3) 일치하면 sessionStorage 에 허용 상태를 기록하고 페이지를 보여준다.
+ *   3) 일치하면 일치한 digest 를 localStorage 의 공통 키(leemgs_pages_access_v1)에 기록하고
+ *      페이지를 보여준다. leemgs.github.io 의 다른 프로젝트 사이트와 같은 origin 이라 한 번
+ *      입력하면 브라우저를 닫았다 열거나 다른 프로젝트로 옮겨도 다시 입력하지 않아도 된다.
+ *      access.json 에서 해당 digest 가 빠지면 허용은 자동 무효화된다.
  *
  * ⚠️ 정적 사이트의 간단한 접근 제한일 뿐, 민감정보 보호 목적이 아닙니다.
  *    해시가 클라이언트에 노출되므로 진짜 보안 경계로 사용하지 마세요.
  */
 (function () {
   const CONFIG_URL = './config/access.json';
-  const STORAGE_KEY = 'site-access';
+  const STORAGE_KEY = 'site-access';                 // 레거시(같은 탭 유지용)
+  const SHARED_KEY = 'leemgs_pages_access_v1';       // leemgs.github.io 공통 허용 키(localStorage)
 
   let config = null; // { version, digest, ... }
 
@@ -31,17 +35,26 @@
       .join('');
   }
 
+  // 공통 키에 저장된 일치 digest(소문자 hex)를 반환. 없으면 null.
+  // localStorage 가 막힌 환경(사생활 보호 모드 등)에서는 sessionStorage 공통 키로 폴백.
   function readSession() {
     try {
-      return JSON.parse(sessionStorage.getItem(STORAGE_KEY) || 'null');
-    } catch (_) {
-      return null;
-    }
+      const v = localStorage.getItem(SHARED_KEY);
+      if (v) return String(v).toLowerCase();
+    } catch (_) {}
+    try {
+      const s = sessionStorage.getItem(SHARED_KEY);
+      if (s) return String(s).toLowerCase();
+    } catch (_) {}
+    return null;
   }
 
-  function writeSession(version) {
+  function writeSession(digest) {
+    const d = String(digest || '').toLowerCase();
     try {
-      sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ v: version, ok: true }));
+      localStorage.setItem(SHARED_KEY, d);
+      sessionStorage.setItem(SHARED_KEY, d);
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ d, ok: true }));
     } catch (_) {
       /* 프라이빗 모드 등에서 저장 실패해도 현재 세션은 계속 진행 */
     }
@@ -67,7 +80,7 @@
   (function lockEarly() {
     injectStyles();
     const s = readSession();
-    if (s && s.ok) pend(); // 허용 세션이라도 version 확인 전에는 내용을 보여주지 않는다
+    if (s) pend(); // 허용된 공통 키라도 digest 확인 전에는 내용을 보여주지 않는다
     else lock();
   })();
 
@@ -194,7 +207,7 @@
     if (!allowed.includes(digest)) {
       return false;
     }
-    writeSession(config.version);
+    writeSession(digest);
     reveal();
     const gate = document.getElementById('site-gate');
     if (gate) gate.remove();
@@ -228,14 +241,13 @@
       return;
     }
     const s = readSession();
-    // version 이 정의돼 있고 허용 해시가 하나라도 있을 때만 기존 세션을 인정한다.
-    // (version 누락 시 위조 세션 {ok:true} 의 undefined === undefined 로 통과되는 것을 방지)
-    const configUsable = config && config.version != null && allowedDigests(config).length > 0;
-    if (configUsable && s && s.ok && s.v === config.version) {
-      reveal(); // 이미 이 버전으로 허용됨
+    // 허용 해시 목록이 있고, 저장된 digest 가 현재 목록에 있을 때만 기존 허용을 인정한다.
+    const allowed = allowedDigests(config);
+    if (allowed.length > 0 && s && allowed.includes(s)) {
+      reveal(); // 이미 허용된 digest
       return;
     }
-    // 코드가 교체(version 변경)되었거나 처음 방문 → 재입력 요구
+    // 공통 키가 없거나 코드가 교체(폐기)되었거나 처음 방문 → 재입력 요구
     showGate();
   }
 
