@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/repo-logo.svg" alt="used-notifier logo" width="100%">
+</p>
+
 # 🛒 중고 알리미 (used-notifier)
 
 원하는 **제품 키워드**·**구매 지역**·**희망 금액**을 등록하면, [당근마켓](https://www.daangn.com/kr/)과
