@@ -385,7 +385,7 @@ Gmail SMTP 로 이메일 발송이 실패하면(예: `GMAIL_APP_PASSWORD` 미등
 
 - 구현: [`docs/assets/site.js`](docs/assets/site.js) 의 `initAuth()` / `unlock()`
 - 설정: [`docs/config/access.json`](docs/config/access.json) 에 접속 코드의 **SHA-256 해시(`digests`)만** 저장합니다(평문 코드는 저장하지 않음).
-- 동작: 입력한 코드를 브라우저에서 SHA-256으로 해시해 `digests` 중 하나와 일치하면 `sessionStorage` 에 접근 허용 상태를 기록하고 페이지를 보여줍니다. 탭/브라우저를 닫으면 다시 입력해야 합니다.
+- 동작: 입력한 코드를 브라우저에서 SHA-256으로 해시해 `digests` 중 하나와 일치하면 그 digest를 `localStorage`의 leemgs.github.io 공통 키 `leemgs_pages_access_v1`에 기록합니다(막힌 환경은 `sessionStorage`로 폴백) 페이지를 보여줍니다. 같은 origin의 다른 프로젝트 사이트와 허용 상태를 공유하므로 브라우저를 다시 열어도 유지되며, 저장된 digest가 `digests`에서 빠지면 다시 입력해야 합니다.
 - 초기 접속 코드 2개가 설정돼 있습니다(평문은 저장소에 두지 않으므로 관리자에게 문의). 운영 시에는 아래 방법으로 변경하세요.
 
 > ⚠️ 정적 사이트의 **간단한 접근 제한**이며 민감정보 보호 목적이 아닙니다. 해시가 클라이언트에 노출되므로 진짜 보안 경계로 사용하지 마세요.
@@ -398,7 +398,7 @@ Gmail SMTP 로 이메일 발송이 실패하면(예: `GMAIL_APP_PASSWORD` 미등
    ```
 3. `docs/config/access.json` 의 `digests` 값을 교체하고 `version` 을 올립니다.
    - `digests` 는 배열이라 코드를 여러 개 둘 수 있습니다(추가/삭제 가능).
-   - `version` 을 올리면 이전에 입력해 둔 모든 방문자의 접근 허용 상태가 무효화되어 새 코드를 다시 입력해야 합니다.
+   - 이전 코드의 digest 를 `digests` 에서 빼면 그 코드로 허용된 방문자는 새 코드를 다시 입력해야 합니다. (현재 `site.js` 는 `version` 값만으로는 허용 상태를 무효화하지 않습니다.)
 
 ---
 
@@ -411,7 +411,7 @@ npm install
 # 이메일을 보내지 않고 검색 결과만 확인 (DRY_RUN)
 DRY_RUN=true node check_daangn.js
 
-# 무료나눔 필터·사이트별 0원 표기 포함 자동 테스트
+# 무료나눔 필터·사이트별 0원 표기 포함 자동 테스트 (scripts/test/*.test.js, node:test)
 npm test
 
 # 실제 발송 테스트
@@ -428,7 +428,14 @@ GMAIL_USER=me@gmail.com GMAIL_APP_PASSWORD=xxxx node check_daangn.js
 | `BUNJANG_SEARCH_URL` | 번개장터 검색 API URL 재정의 (`{kw}` 치환) |
 | `CHAT_HELPER_URL` | 빠른 채팅 도우미 페이지 주소 재정의 |
 | `MAIL_FROM_NAME` | 이메일 발신자 표시 이름 |
-| `STRICT_REGION=false` | 매물에 지역 정보가 없을 때도 통과시킴(관대한 매칭) |
+| `SEARCH_CONCURRENCY` | 동시에 조회할 (감시 항목 × 사이트) 수 (기본 `4`) |
+| `SEEN_RETENTION_DAYS` | 양수로 주면 그 기간이 지난 `state/seen.json` 항목을 정리 (기본: 기간 제한 없음) |
+| `DAANGN_RETRY` / `DAANGN_RETRY_BACKOFF_MS` | 당근 검색 재시도 횟수(기본 `2`)와 재시도 간격(기본 `1500`ms) |
+| `DAANGN_COOKIE` | (선택) 당근 로그인 세션 쿠키 — 위 「당근 "내 동네" 매물 받기」 참고 |
+| `GITHUB_TOKEN` / `GITHUB_REPOSITORY` / `GITHUB_API_URL` | 이슈 등록용 (Actions에서 자동 제공) |
+
+> 지역을 지정한 감시에서 매물의 지역을 파싱하지 못하면 오알림 방지를 위해 **항상 제외**합니다(fail-closed).
+> 예전 문서의 `STRICT_REGION` 환경변수는 현재 코드에서 읽지 않습니다.
 
 ---
 
