@@ -7,6 +7,7 @@
   <meta name="description" content="당근마켓·중고나라·번개장터 신규 매물 알림의 동작 방식과 Gmail/GitHub 설정 방법을 안내합니다." />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%A5%95%3C/text%3E%3C/svg%3E" />
   <link rel="stylesheet" href="./assets/style.css?v=20270102b" />
+  <link rel="stylesheet" href="./assets/docs-visuals.css?v=20270102w" />
   <script src="./assets/theme.js?v=20261219"></script>
   <script src="./assets/site.js?v=20261225-1"></script>
 <style>.doc-viz{box-sizing:border-box;max-width:100%;margin:1.4rem auto;padding:1.15rem;border:1px solid #64748b;border-radius:16px;background:#f8fafc;color:#172b4d;overflow-wrap:anywhere;text-align:left}.doc-viz h2{margin:0 0 .8rem!important;font-size:clamp(1.05rem,2.6vw,1.45rem)!important;color:inherit!important;line-height:1.45}.doc-viz ol{list-style:none!important;padding:0!important;margin:0!important;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:12px}.doc-viz li{position:relative;min-width:0;box-sizing:border-box;border:1px solid #94a3b8;border-top:4px solid #0f766e;padding:12px;border-radius:10px;background:#fff;color:#172b4d;list-style:none!important;margin:0!important}.doc-viz strong{display:block;font-size:.94rem;color:#115e59!important}.doc-viz .doc-viz-step{display:inline-block;border-radius:99px;background:#0f766e;color:white;font-weight:700;font-size:.77rem;padding:.15rem .5rem;margin-bottom:.4rem}.doc-viz p{font-size:.88rem;margin:.35rem 0 0!important;line-height:1.5;color:inherit!important}.doc-viz figcaption{font-size:.78rem;margin-top:.9rem;color:inherit;line-height:1.5}.doc-viz a{color:#075985!important;text-decoration:underline}.doc-viz a:focus-visible{outline:3px solid #0f766e;outline-offset:3px}@media(max-width:550px){.doc-viz{padding:.85rem}.doc-viz ol{grid-template-columns:repeat(2,minmax(0,1fr))}.doc-viz li{padding:9px}}@media(max-width:350px){.doc-viz ol{grid-template-columns:1fr}}@media(prefers-color-scheme:dark){.doc-viz{background:#172033;color:#f1f5f9}.doc-viz li{background:#273449;color:#f1f5f9}.doc-viz strong,.doc-viz a{color:#99f6e4!important}}</style></head>
@@ -32,6 +33,38 @@
         <li><b>GitHub 이슈 등록</b>과 <b>Gmail 이메일 발송</b>을 함께 수행합니다.</li>
         <li>이메일/이슈의 <b>💬 빠른 채팅</b> → 인사말 <b>복사</b> → 매물에서 <b>"채팅하기"</b>에 붙여넣기!</li>
       </ol>
+    </section>
+
+    <section class="dv-block" aria-labelledby="dv-flow-title">
+      <h2 id="dv-flow-title">🔁 알림이 도착하기까지</h2>
+      <p>위 5단계를 한 장으로 그리면 다음과 같습니다. 조건을 통과한 <b>신규</b> 매물만 두 채널로 동시에 알립니다.</p>
+      <ol class="dv-flow" aria-label="알림 처리 순서">
+        <li><b>① 감시 항목</b><span>키워드·사이트·지역·희망가·이메일<br><code>config/watches.json</code></span></li>
+        <li><b>② 주기 실행</b><span>GitHub Actions 기본 30분 스케줄<br>(선택) 외부 cron으로 5분마다 호출</span></li>
+        <li><b>③ 사이트 검색</b><span>🥕 당근마켓 · 🟢 중고나라 · ⚡ 번개장터<br>항목마다 사이트 선택(기본: 모두)</span></li>
+        <li><b>④ 조건 필터</b><span>제목에 키워드 + 지역 + 희망가 이하<br>이미 알린 매물 제외(<code>state/seen.json</code>)</span></li>
+      </ol>
+      <div class="dv-split" aria-label="알림 채널">
+        <div><b>🔔 GitHub 이슈</b><span>사이트별 라벨 <code>당근마켓-알림</code> · <code>중고나라-알림</code> · <code>번개장터-알림</code> — 별도 설정 없이 동작</span></div>
+        <div><b>✉️ Gmail 이메일</b><span><code>GMAIL_APP_PASSWORD</code>(Secret) + <code>GMAIL_USER</code>(Variable) 필요</span></div>
+        <div class="dv-warn"><b>⚠️ 발송 실패 시</b><span><code>이메일-발송실패</code> 라벨 이슈를 자동 등록 · 같은 이슈가 열려 있으면 중복 생성 안 함</span></div>
+      </div>
+      <p class="dv-join">↓ 이메일/이슈의 <b>💬 빠른 채팅</b> → 인사말 복사 → 매물 <b>“채팅하기”</b>에 붙여넣고 <b>직접 전송</b></p>
+      <small class="dv-src">근거: 이 페이지의 동작 방식·알림 채널·이메일 설정 안내, <a href="https://github.com/leemgs/used-notifier/blob/main/scripts/check_daangn.js">scripts/check_daangn.js</a> 머리말(신규 판별), <a href="https://github.com/leemgs/used-notifier/blob/main/docs/cron-job-5min-guide.md">5분 실행 가이드</a>(30분 백업 스케줄 · 5분 외부 호출).</small>
+    </section>
+
+    <section class="dv-block" aria-labelledby="dv-fields-title">
+      <h2 id="dv-fields-title">🧩 감시 항목 한 개의 구성</h2>
+      <p>감시 목록의 항목 하나는 아래 칸으로 이루어집니다. <b>keyword</b>만 필수이고 나머지는 비워 두면 기본 동작을 따릅니다.</p>
+      <div class="dv-fields">
+        <section><h3>무엇을</h3><code class="req">keyword</code><code>allItems</code><code>excludeKeywords</code><p>제목에 키워드가 포함돼야 매칭 · ‘모두/전체’는 제품명 필터 생략 · 제외 키워드가 제목에 있으면 알리지 않음</p></section>
+        <section><h3>어디서</h3><code>sites</code><code>location</code><code>daangnRegion</code><p>사이트 미지정 = 3곳 전체 · 지역 비우면 전국 · 당근은 검색 URL의 <code>in=</code> 값(콤마로 여러 개)</p></section>
+        <section><h3>얼마에</h3><code>maxPrice</code><p>양수 = 그 금액 이하 · <b>0</b> = 무료 매물만(당근 나눔, 0원) · 미지정 = 제한 없음</p></section>
+        <section><h3>언제 올라온</h3><code>maxAgeDays</code><code>maxAgeHours</code><p>등록 후 며칠/몇 시간 이내만 · 둘 다 있으면 <code>maxAgeHours</code> 우선</p></section>
+        <section><h3>누구에게</h3><code>email</code><code>chatMessage</code><p>비우면 전체 기본값 <code>defaultEmail</code> · <code>defaultChatMessage</code> 사용</p></section>
+        <section><h3>켜고 끄기</h3><code>enabled</code><code>id</code><p><code>enabled: false</code>면 검사하지 않음 · <code>id</code>는 없으면 자동 생성(상태 추적용)</p></section>
+      </div>
+      <small class="dv-src">근거: <a href="https://github.com/leemgs/used-notifier/blob/main/config/watches.schema.json">config/watches.schema.json</a>의 항목 설명 · 전체 설정 <code>sendEmail</code>·<code>createIssues</code>(기본 true)로 채널별 사용 여부를 정합니다. 항목 편집은 <a href="./admin.html">감시 목록 관리</a> 또는 <a href="./add.html">간편 등록</a>에서.</small>
     </section>
 
     <section class="card">

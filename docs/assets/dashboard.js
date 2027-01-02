@@ -33,6 +33,30 @@
     }).join('');
   }
 
+  // 감시 범위 요약: 활성 감시 항목을 사이트·지역·희망가 조건별로 센다(config/watches.json 그대로).
+  function renderCoverage(watches) {
+    const el = $('watch-coverage');
+    if (!el) return;
+    const active = watches.filter((w) => w.enabled !== false);
+    if (!active.length) { el.innerHTML = ''; return; }
+    const sites = GHData.SITES || [];
+    const colors = { daangn: '#ff6f0f', joongna: '#0ba85c', bunjang: '#2563eb' };
+    const siteOf = (w) => (Array.isArray(w.sites) && w.sites.length ? w.sites : sites.map((s) => s.key));
+    const bars = sites.map((s) => {
+      const n = active.filter((w) => siteOf(w).includes(s.key)).length;
+      return `<div class="dv-bar"><span>${esc(s.name)}</span><span class="t" role="img" aria-label="${esc(s.name)} ${n}/${active.length}"><i style="width:${(100 * n) / active.length}%;--sc:${colors[s.key] || '#64748b'}"></i></span><b>${n}</b></div>`;
+    }).join('');
+    const has = (v) => v !== undefined && v !== null && v !== '';
+    const local = active.filter((w) => has(w.location) || has(w.daangnRegion)).length;
+    const free = active.filter((w) => has(w.maxPrice) && Number(w.maxPrice) === 0).length;
+    const capped = active.filter((w) => has(w.maxPrice) && Number(w.maxPrice) > 0).length;
+    const mix = (parts) => `<div class="dv-mix" role="img" aria-label="${parts.map((p) => `${p[0]} ${p[1]}`).join(', ')}">${parts.map((p) => (p[1] ? `<i style="width:${(100 * p[1]) / active.length}%;background:${p[2]}" title="${p[0]} ${p[1]}"></i>` : '')).join('')}</div>`
+      + `<div class="dv-legend">${parts.map((p) => `<span style="--c:${p[2]}">${p[0]} ${p[1]}</span>`).join('')}</div>`;
+    el.innerHTML = `<h3>📐 활성 감시 ${active.length}개의 범위</h3>${bars}`
+      + `<div class="dv-mixrow">지역 조건${mix([['지역 지정', local, '#64748b'], ['전국', active.length - local, '#cbd5e1']])}</div>`
+      + `<div class="dv-mixrow">희망가 조건${mix([['금액 이하', capped, '#64748b'], ['무료나눔(0원)', free, '#22a558'], ['제한 없음', active.length - capped - free, '#cbd5e1']])}</div>`;
+  }
+
   function renderWatches(res) {
     const chipsEl = $('kw-chips');
     if (res.status !== 'fulfilled') {
@@ -45,6 +69,7 @@
     const enabled = watches.filter((w) => w.enabled !== false);
     $('stat-watch').textContent = watches.length;
     $('stat-watch-sub').textContent = `활성 ${enabled.length} · 중지 ${watches.length - enabled.length}`;
+    renderCoverage(watches);
 
     if (!watches.length) {
       chipsEl.innerHTML =
