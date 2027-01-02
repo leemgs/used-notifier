@@ -21,6 +21,46 @@ GitHub Actions의 기본 `schedule` cron은 부하에 따라 수십 분씩 지�
 
 위의 주기는 설정값이지 정시 실행을 보장하는 측정값이 아닙니다. 설정 순서는 **권한 제한 → API 확인 → 외부 스케줄 등록 → 실행 결과 확인**입니다. PAT는 설명과 테스트에 복사하지 말고 원문의 안전 수칙을 따릅니다.
 
+### 핵심 값
+
+| 항목 | 값 | 근거 (이 문서) |
+|---|---|---|
+| 외부 트리거 주기 | 5분 (`*/5 * * * *`) | 3절 4 |
+| 백업 스케줄 | 30분 (`*/30 * * * *`) | 머리말 |
+| 호출 방식 | `POST` …`/actions/workflows/daangn-alert.yml/dispatches` | 2절 |
+| 성공 응답 | HTTP 204 No Content | 2절 |
+| 토큰 권한 | Fine-grained PAT · `leemgs/used-notifier`만 · `Actions: Read and write` | 1절 |
+| cron-job.org 헤더 | 4개 | 3절 6 |
+| 문제 해결 사례 | 5가지 (401 · 403 · 404 · 422 · 204인데 실행 없음) | 4절 |
+
+### 전체 흐름
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant CJ as ⏰ cron-job.org (5분마다)
+    participant API as 🐙 GitHub REST API
+    participant WF as ⚙️ daangn-alert.yml
+    participant SCH as 🕒 GitHub schedule (30분)
+    CJ->>API: POST dispatches + Bearer PAT, body ref main
+    API-->>CJ: 204 No Content
+    API->>WF: workflow_dispatch 실행
+    SCH->>WF: 기존 백업 실행
+    Note over WF: concurrency group daangn-alert, cancel-in-progress true → 겹치면 이전 실행 취소
+    WF-->>WF: 점검 · 알림 · 상태 커밋
+```
+
+### 설정 순서
+
+```mermaid
+flowchart LR
+    A["1 Fine-grained PAT 만들기 - Actions Read and write"] --> B["2 curl로 API 확인 - 204"]
+    B --> C["3 cron-job.org 등록 - POST · 헤더 4개 · 본문 ref main"]
+    C --> D["Test run - 204"]
+    D --> E["Actions 탭에서 실행 확인"]
+    D -->|"204가 아님"| F["4 문제 해결 표"]
+```
+
 ---
 
 ## 1. Fine-grained PAT 만들기 (권한 최소화)
@@ -81,6 +121,20 @@ curl -i -X POST \
 
 ## 3. cron-job.org 에서 5분마다 실행 설정
 
+> [!IMPORTANT]
+> 놓치기 쉬운 두 곳: **Request method를 POST로 바꾸기**(기본값 GET)와 **Authorization 헤더의 `Bearer ` 접두어**.
+
+| ☐ | 항목 | 넣을 값 |
+|:-:|---|---|
+| ☐ | Title | 예) `used-notifier 5분 트리거` |
+| ☐ | URL | `…/repos/leemgs/used-notifier/actions/workflows/daangn-alert.yml/dispatches` |
+| ☐ | Schedule | Every 5 minutes 또는 `*/5 * * * *` |
+| ☐ | Method | POST |
+| ☐ | Headers | `Authorization` · `Accept` · `X-GitHub-Api-Version` · `Content-Type` |
+| ☐ | Body | `{"ref":"main"}` |
+| ☐ | Notifications (선택) | 실패 시 이메일 |
+| ☐ | Save → Test run | 204 확인 |
+
 1. [cron-job.org](https://cron-job.org) 로그인 → **Create cronjob**.
 2. **Title**: 예) `used-notifier 5분 트리거`
 3. **URL**: 아래 주소를 그대로 입력
@@ -116,6 +170,17 @@ curl -i -X POST \
 ---
 
 ## 4. 문제 해결
+
+```mermaid
+flowchart TD
+    R{"Test run 응답 코드"} -->|"204"| OK{"Actions 탭에 실행이 보이나?"}
+    OK -->|"예"| DONE["✅ 완료"]
+    OK -->|"아니오"| ACT["워크플로가 Active인지 확인, 몇 초 기다리기"]
+    R -->|"401"| E401["PAT 오타 · 만료 · Bearer 접두어 누락"]
+    R -->|"403"| E403["Actions Read and write 권한 · 저장소 선택 확인"]
+    R -->|"404"| E404["저장소명 · 워크플로 파일명 · 토큰 접근 권한 확인"]
+    R -->|"422"| E422["본문 ref main 확인"]
+```
 
 | 응답/증상 | 원인과 해결 |
 |---|---|
