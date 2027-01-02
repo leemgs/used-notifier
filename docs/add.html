@@ -6,7 +6,7 @@
   <title>➕ 간편 등록 · 당근마켓 신규 매물 알림</title>
   <meta name="description" content="토큰 없이 감시 설정 코드를 만들어 config/watches.json 에 붙여넣습니다." />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%A5%95%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="./assets/style.css?v=20261219" />
+  <link rel="stylesheet" href="./assets/style.css?v=20270102b" />
   <script src="./assets/theme.js?v=20261219"></script>
   <script src="./assets/site.js?v=20261225-1"></script>
 <style>.doc-viz{box-sizing:border-box;max-width:100%;margin:1.4rem auto;padding:1.15rem;border:1px solid #64748b;border-radius:16px;background:#f8fafc;color:#172b4d;overflow-wrap:anywhere;text-align:left}.doc-viz h2{margin:0 0 .8rem!important;font-size:clamp(1.05rem,2.6vw,1.45rem)!important;color:inherit!important;line-height:1.45}.doc-viz ol{list-style:none!important;padding:0!important;margin:0!important;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:12px}.doc-viz li{position:relative;min-width:0;box-sizing:border-box;border:1px solid #94a3b8;border-top:4px solid #0f766e;padding:12px;border-radius:10px;background:#fff;color:#172b4d;list-style:none!important;margin:0!important}.doc-viz strong{display:block;font-size:.94rem;color:#115e59!important}.doc-viz .doc-viz-step{display:inline-block;border-radius:99px;background:#0f766e;color:white;font-weight:700;font-size:.77rem;padding:.15rem .5rem;margin-bottom:.4rem}.doc-viz p{font-size:.88rem;margin:.35rem 0 0!important;line-height:1.5;color:inherit!important}.doc-viz figcaption{font-size:.78rem;margin-top:.9rem;color:inherit;line-height:1.5}.doc-viz a{color:#075985!important;text-decoration:underline}.doc-viz a:focus-visible{outline:3px solid #0f766e;outline-offset:3px}@media(max-width:550px){.doc-viz{padding:.85rem}.doc-viz ol{grid-template-columns:repeat(2,minmax(0,1fr))}.doc-viz li{padding:9px}}@media(max-width:350px){.doc-viz ol{grid-template-columns:1fr}}@media(prefers-color-scheme:dark){.doc-viz{background:#172033;color:#f1f5f9}.doc-viz li{background:#273449;color:#f1f5f9}.doc-viz strong,.doc-viz a{color:#99f6e4!important}}</style></head>
@@ -30,6 +30,9 @@
         <a href="./admin.html">웹 관리자 →</a>
       </div>
       <p class="hint">키워드·지역·이메일을 입력하면 붙여넣을 설정 코드를 만들어 드립니다.</p>
+      <section class="editorial-map" aria-label="금액 조건과 반영 경로"><span class="editorial-eyebrow">INPUT GUIDE</span><h3>금액 조건을 구별하세요</h3>
+        <ul><li><strong>빈칸</strong><span>금액 제한 없음</span></li><li><strong>0원</strong><span>0원 매물 또는 무료나눔만</span></li><li><strong>금액 입력</strong><span>입력 금액 이하만 탐색</span></li></ul>
+        <small>근거: 아래 희망 금액 입력 안내. 설정 생성은 아직 저장이 아닙니다. <a href="./admin.html">관리 화면</a>에서 반영 상태를 확인하세요.</small></section>
       <form id="watch-form" autocomplete="off">
         <label>
           조회할 제품 (키워드)

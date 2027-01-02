@@ -28,6 +28,7 @@
         <span class="site-name">${esc(s.name)}</span>
         <b class="site-open">${open}</b>
         <span class="site-sub">확인 대기 · 전체 ${mine.length}건</span>
+        ${mine.length ? `<meter class="site-ratio" min="0" max="${mine.length}" value="${open}" aria-label="${esc(s.name)} 열린 이슈 비율">${open}/${mine.length}</meter>` : '<span class="site-ratio-empty">비율 없음 (전체 0건)</span>'}
       </a>`;
     }).join('');
   }

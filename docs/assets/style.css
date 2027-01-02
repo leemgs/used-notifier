@@ -404,3 +404,16 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .site-chip.site-bunjang { background: #eef4ff; color: #1d4ed8; border-color: #c3d4fb; }
 /* 활성 사이트 필터 칩은 현재 페이지 테마 색을 따른다 */
 .seg-site button.on { background: var(--carrot); color: #fff; }
+
+/* Context panels: match the app theme, no separate numerical estimate. */
+.editorial-map{margin:1rem 0;padding:clamp(14px,3vw,22px);background:var(--card);color:var(--ink);border:1px solid var(--border);border-radius:var(--radius);border-inline-start:4px solid var(--carrot)}
+.editorial-map h2,.editorial-map h3{margin:.25rem 0 .5rem;color:inherit;font-size:clamp(1.05rem,2.4vw,1.35rem)}
+.editorial-map p,.editorial-map small{line-height:1.65;color:var(--muted)}
+.editorial-eyebrow{font-size:.7rem;font-weight:800;letter-spacing:.1em;color:var(--carrot-dark)}
+.editorial-map ol,.editorial-map ul{list-style:none;margin:.8rem 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));gap:10px}
+.editorial-map li{background:var(--bg);padding:14px;border:1px solid var(--border);border-radius:10px;overflow-wrap:anywhere}
+.editorial-map li strong,.editorial-map li span{display:block}.editorial-map li span{margin-top:.35rem;line-height:1.55;color:var(--muted)}
+.editorial-map a,.editorial-legend a{color:var(--carrot-dark);text-decoration:underline;text-underline-offset:3px}
+.editorial-legend{display:grid;gap:.35rem;background:var(--bg);padding:.8rem;border-radius:10px;margin:0 0 1rem;font-size:.85rem;line-height:1.6}
+.site-ratio{display:block;width:100%;height:16px;accent-color:var(--sc,var(--carrot-dark));margin-top:.35rem}
+.site-ratio-empty{display:block;font-size:.75rem;color:var(--muted);margin-top:.35rem}

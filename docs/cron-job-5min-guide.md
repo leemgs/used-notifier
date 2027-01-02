@@ -11,6 +11,16 @@ GitHub Actions의 기본 `schedule` cron은 부하에 따라 수십 분씩 지�
 - 기존 GitHub 스케줄(`*/30 * * * *`)은 그대로 백업으로 남고, 외부에서 5분마다 깨우면
   `concurrency.group: daangn-alert`(`cancel-in-progress: true`) 덕분에 겹쳐도 안전합니다.
 
+## 실행 경로 한눈에 보기
+
+| 경로 | 주기 (설정값) | 역할 |
+|---|---:|---|
+| GitHub Actions 기본 스케줄 | 30분 | 기존 백업 경로 |
+| 외부 cron-job.org | 5분 | workflow_dispatch 요청 |
+| 겹치는 실행 | 별도 주기 없음 | 동일 concurrency 그룹으로 중복 실행 관리 |
+
+위의 주기는 설정값이지 정시 실행을 보장하는 측정값이 아닙니다. 설정 순서는 **권한 제한 → API 확인 → 외부 스케줄 등록 → 실행 결과 확인**입니다. PAT는 설명과 테스트에 복사하지 말고 원문의 안전 수칙을 따릅니다.
+
 ---
 
 ## 1. Fine-grained PAT 만들기 (권한 최소화)
